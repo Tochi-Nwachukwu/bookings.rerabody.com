@@ -1,0 +1,110 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum BookingStatus {
+  PENDING    // slot held, awaiting payment
+  CONFIRMED  // paid
+  CANCELLED
+  EXPIRED    // hold lapsed without payment
+  COMPLETED
+}
+
+model Service {
+  id          String    @id @default(cuid())
+  name        String
+  description String?
+  durationMin Int
+  bufferMin   Int       @default(0)
+  priceCents  Int
+  active      Boolean   @default(true)
+  sortOrder   Int       @default(0)
+  bookings    Booking[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+/// Weekly opening hours, in salon local time (America/New_York). 0 = Sunday.
+model BusinessHours {
+  id        String @id @default(cuid())
+  weekday   Int
+  openTime  String // "09:00"
+  closeTime String // "18:00"
+
+  @@index([weekday])
+}
+
+model BlockedTime {
+  id     String   @id @default(cuid())
+  start  DateTime
+  end    DateTime
+  reason String?
+}
+
+model Customer {
+  id        String    @id @default(cuid())
+  name      String
+  email     String
+  phone     String?
+  bookings  Booking[]
+  createdAt DateTime  @default(now())
+
+  @@index([email])
+}
+
+model Booking {
+  id                    String        @id @default(cuid())
+  service               Service       @relation(fields: [serviceId], references: [id])
+  serviceId             String
+  customer              Customer      @relation(fields: [customerId], references: [id])
+  customerId            String
+  start                 DateTime
+  end                   DateTime      // includes buffer, used for overlap checks
+  status                BookingStatus @default(PENDING)
+  holdExpiresAt         DateTime?
+  priceCents            Int
+  stripeSessionId       String?       @unique
+  stripePaymentIntentId String?
+  refundedCents         Int           @default(0)
+  googleEventId         String?
+  manageToken           String        @unique @default(cuid())
+  notes                 String?
+  cancelledAt           DateTime?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+
+  @@index([start])
+  @@index([status])
+}
+
+model AdminUser {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+}
+
+model Integration {
+  id                    String   @id @default(cuid())
+  provider              String   @unique // "google"
+  encryptedRefreshToken String
+  calendarId            String   @default("primary")
+  updatedAt             DateTime @updatedAt
+}
+
+/// Single-row settings table.
+model Settings {
+  id                  Int    @id @default(1)
+  timezone            String @default("America/New_York")
+  minNoticeHours      Int    @default(2)
+  maxAdvanceDays      Int    @default(60)
+  holdMinutes         Int    @default(15)
+  refundCutoffHours   Int    @default(24)
+  slotIntervalMin     Int    @default(15)
+  adminNotifyEmail    String?
+}
