@@ -55,7 +55,7 @@ Admin (JWT): `/admin/auth/login`, `/admin/bookings`, `/admin/services`,
 
 1. Customer picks service → date → slot (API computes slots with the availability engine).
 2. Customer enters details → `POST /bookings` creates a **PENDING** booking with
-   `holdExpiresAt = now + 15 min`. The database overlap constraint rejects it if
+   `holdExpiresAt = now + 30 min` (Stripe's minimum checkout lifetime). The database overlap constraint rejects it if
    someone else grabbed the slot.
 3. API creates a Stripe Checkout Session and returns its URL.
 4. Stripe webhook `checkout.session.completed` → booking **CONFIRMED** →
@@ -77,9 +77,9 @@ Each phase ends with something runnable and is committed separately.
 | 0 | Monorepo, database schema, overlap guard, availability engine + tests | ✅ Done |
 | 1 | **Public API**: services, availability (days + slots) using hours, blocked times and bookings; settings loader; input validation; CORS | ✅ Done |
 | 2 | **Customer pages (no payment yet)**: layout and branding, services list, date/slot picker, details form; booking creates a PENDING hold | ✅ Done |
-| 3 | **Stripe payment**: Checkout session, webhook, success/cancelled pages, handle payment arriving after a hold lapsed | ⬜ Next |
-| 4 | **Emails** (Resend): confirmation, owner notification, cancellation, reminder 24h before | ⬜ |
-| 5 | **Manage & cancel**: `/manage/[token]`, refund rule, policies page | ⬜ |
+| 3 | **Stripe payment**: Checkout session, webhook, success/cancelled pages, handle payment arriving after a hold lapsed | ✅ Done |
+| 4 | **Emails** (Resend): confirmation, owner notification, cancellation, reminder 24h before | ⬜ Next |
+| 5 | **Manage & cancel**: `/manage/[token]`, refund rule, policies page | ✅ Done |
 | 6 | **Admin dashboard**: login, bookings list/detail, services, hours & blocked times, settings | ⬜ |
 | 7 | **Google Calendar**: connect via OAuth, create/delete events, treat Google busy times as unavailable | ⬜ |
 | 8 | **Launch**: deploy web (Vercel) and API (Render/Railway/Fly), Neon production branch, live Stripe keys, DNS for bookings.rerabody.com, `sitemap.ts` + `robots.ts` (public pages only), smoke test a real booking | ⬜ |

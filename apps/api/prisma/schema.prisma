@@ -75,6 +75,7 @@ model Booking {
   manageToken           String        @unique @default(cuid())
   notes                 String?
   cancelledAt           DateTime?
+  reminderSentAt        DateTime?
   createdAt             DateTime      @default(now())
   updatedAt             DateTime      @updatedAt
 
@@ -103,7 +104,7 @@ model Settings {
   timezone            String @default("America/New_York")
   minNoticeHours      Int    @default(2)
   maxAdvanceDays      Int    @default(60)
-  holdMinutes         Int    @default(15)
+  holdMinutes         Int    @default(30) // Stripe Checkout needs at least 30
   refundCutoffHours   Int    @default(24)
   slotIntervalMin     Int    @default(15)
   adminNotifyEmail    String?

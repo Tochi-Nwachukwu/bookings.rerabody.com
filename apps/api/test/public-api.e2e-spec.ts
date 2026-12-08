@@ -30,6 +30,7 @@ const prisma = {
       timezone: 'America/New_York',
       minNoticeHours: 0,
       holdMinutes: 15,
+      refundCutoffHours: 24,
       maxAdvanceDays: 36500,
       slotIntervalMin: 60,
     }),
@@ -43,6 +44,8 @@ const prisma = {
   },
   booking: {
     findMany: jest.fn().mockResolvedValue([]),
+    findUnique: jest.fn(),
+    update: jest.fn(),
     updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     create: jest.fn((args: { data: Record<string, unknown> }) =>
       Promise.resolve({ id: 'b1', ...args.data }),
@@ -52,11 +55,15 @@ const prisma = {
     findFirst: jest.fn().mockResolvedValue(null),
     create: jest.fn().mockResolvedValue({ id: 'c1' }),
   },
-  $transaction: jest.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
+  $transaction: jest.fn(),
   blockedTime: { findMany: jest.fn().mockResolvedValue([]) },
   $queryRaw: jest.fn().mockResolvedValue([1]),
   $connect: jest.fn(),
 };
+
+prisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) =>
+  fn(prisma),
+);
 
 describe('Public API (e2e)', () => {
   let app: INestApplication<App>;
@@ -177,5 +184,63 @@ describe('Public API (e2e)', () => {
         .post('/bookings')
         .send({ ...valid, name: '' })
         .expect(400));
+  });
+
+  describe('/manage/:token', () => {
+    const HOUR = 3_600_000;
+    const confirmed = (hoursAhead: number) => ({
+      id: 'b9',
+      status: 'CONFIRMED',
+      start: new Date(Date.now() + hoursAhead * HOUR),
+      priceCents: 8500,
+      refundedCents: 0,
+      manageToken: 'tok',
+      stripePaymentIntentId: null,
+      service: { name: 'Silk Press', durationMin: 60 },
+      customer: { name: 'Ada Obi' },
+    });
+
+    it('returns 404 for an unknown link', async () => {
+      prisma.booking.findUnique.mockResolvedValueOnce(null);
+      await request(app.getHttpServer()).get('/manage/nope').expect(404);
+    });
+
+    it('shows refund eligibility', async () => {
+      prisma.booking.findUnique.mockResolvedValueOnce(confirmed(48));
+      const res = await request(app.getHttpServer())
+        .get('/manage/tok')
+        .expect(200);
+      expect(res.body).toMatchObject({
+        status: 'CONFIRMED',
+        service: { name: 'Silk Press' },
+        canCancel: true,
+        refundable: true,
+        refundCutoffHours: 24,
+      });
+    });
+
+    it('refuses to cancel an appointment that has started', async () => {
+      prisma.booking.findUnique.mockResolvedValueOnce(confirmed(-1));
+      await request(app.getHttpServer()).post('/manage/tok/cancel').expect(400);
+    });
+
+    it('cancels inside the cutoff without a refund', async () => {
+      const b = confirmed(5);
+      prisma.booking.findUnique
+        .mockResolvedValueOnce(b) // controller lookup
+        .mockResolvedValueOnce(b); // lifecycle load
+      prisma.booking.updateMany.mockResolvedValueOnce({ count: 1 });
+      prisma.booking.update.mockResolvedValueOnce({
+        ...b,
+        status: 'CANCELLED',
+      });
+      const res = await request(app.getHttpServer())
+        .post('/manage/tok/cancel')
+        .expect(201);
+      expect(res.body).toMatchObject({ status: 'CANCELLED', refundedCents: 0 });
+      expect(prisma.booking.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { refundedCents: { increment: 0 } } }),
+      );
+    });
   });
 });

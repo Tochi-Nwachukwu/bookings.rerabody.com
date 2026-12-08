@@ -70,3 +70,19 @@ export function formatMonth(month: string): string {
     timeZone: "UTC",
   }).format(new Date(Date.UTC(y, m - 1, 1)));
 }
+
+/** Google Calendar "add event" link for a booking. */
+export function googleCalendarUrl(b: {
+  start: string;
+  service: { name: string; durationMin: number };
+}): string {
+  const start = new Date(b.start);
+  const end = new Date(start.getTime() + b.service.durationMin * 60_000);
+  const stamp = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const params = new URLSearchParams({
+    action: "TEMPLATE",
+    text: `${b.service.name} at Rera Beauty`,
+    dates: `${stamp(start)}/${stamp(end)}`,
+  });
+  return `https://calendar.google.com/calendar/render?${params}`;
+}

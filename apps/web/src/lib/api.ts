@@ -31,6 +31,25 @@ export interface BookingHold {
   checkoutUrl: string | null;
 }
 
+export type BookingStatus = "PENDING" | "CONFIRMED" | "CANCELLED" | "EXPIRED" | "COMPLETED";
+
+export interface CustomerBooking {
+  status: BookingStatus;
+  start: string;
+  timezone: string;
+  service: { name: string; durationMin: number };
+  customerName: string;
+  priceCents: number;
+  refundedCents: number;
+  manageToken: string;
+}
+
+export interface ManagedBooking extends CustomerBooking {
+  canCancel: boolean;
+  refundable: boolean;
+  refundCutoffHours: number;
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -73,4 +92,13 @@ export const api = {
     phone?: string;
     notes?: string;
   }) => call<BookingHold>("/bookings", { method: "POST", body: JSON.stringify(body) }),
+  bySession: (sessionId: string) =>
+    call<CustomerBooking>(`/bookings/by-session/${encodeURIComponent(sessionId)}`),
+  manage: (token: string) => call<ManagedBooking>(`/manage/${encodeURIComponent(token)}`),
+  cancel: (token: string) =>
+    call<ManagedBooking>(`/manage/${encodeURIComponent(token)}/cancel`, { method: "POST" }),
+  release: (token: string) =>
+    call<{ released: boolean }>(`/manage/${encodeURIComponent(token)}/release`, {
+      method: "POST",
+    }),
 };
