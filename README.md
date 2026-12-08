@@ -48,5 +48,6 @@ cancelled 24h+ before the appointment, all times in America/New_York.
 ## Tests
 
 ```sh
-pnpm --filter api test
+pnpm --filter api test       # unit tests
+pnpm --filter api test:e2e   # HTTP tests (no database needed)
 ```

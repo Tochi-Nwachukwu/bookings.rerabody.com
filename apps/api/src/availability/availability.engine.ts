@@ -50,7 +50,11 @@ export function computeSlots(input: AvailabilityInput): Date[] {
     const open = localToUtc(date, w.openTime, tz).getTime();
     const close = localToUtc(date, w.closeTime, tz).getTime();
 
-    for (let t = open; t + service.durationMin * MIN <= close; t += slotIntervalMin * MIN) {
+    for (
+      let t = open;
+      t + service.durationMin * MIN <= close;
+      t += slotIntervalMin * MIN
+    ) {
       const start = new Date(t);
       if (start < earliest) continue;
       const occupied: Interval = {

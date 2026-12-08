@@ -1,0 +1,129 @@
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { App } from 'supertest/types';
+import { AppModule } from '../src/app.module';
+import { PrismaService } from '../src/prisma/prisma.service';
+import { configureApp } from '../src/setup';
+
+const service = {
+  id: 'svc',
+  name: 'Silk Press',
+  description: null,
+  durationMin: 60,
+  bufferMin: 0,
+  priceCents: 8500,
+  active: true,
+};
+
+// In-memory stand-in for Prisma, so these tests need no database.
+const prisma = {
+  service: {
+    findMany: jest.fn().mockResolvedValue([service]),
+    findFirst: jest.fn(({ where }: { where: { id: string } }) =>
+      Promise.resolve(where.id === 'svc' ? service : null),
+    ),
+  },
+  settings: {
+    upsert: jest.fn().mockResolvedValue({
+      id: 1,
+      timezone: 'America/New_York',
+      minNoticeHours: 0,
+      maxAdvanceDays: 36500,
+      slotIntervalMin: 60,
+    }),
+  },
+  businessHours: {
+    findMany: jest
+      .fn()
+      .mockResolvedValue([
+        { weekday: 2, openTime: '09:00', closeTime: '11:00' },
+      ]),
+  },
+  booking: { findMany: jest.fn().mockResolvedValue([]) },
+  blockedTime: { findMany: jest.fn().mockResolvedValue([]) },
+  $queryRaw: jest.fn().mockResolvedValue([1]),
+  $connect: jest.fn(),
+};
+
+describe('Public API (e2e)', () => {
+  let app: INestApplication<App>;
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(PrismaService)
+      .useValue(prisma)
+      .compile();
+    app = moduleRef.createNestApplication();
+    configureApp(app);
+    await app.init();
+  });
+
+  afterAll(() => app.close());
+
+  it('GET /health', () =>
+    request(app.getHttpServer()).get('/health').expect(200, { status: 'ok' }));
+
+  it('GET /services lists active services', async () => {
+    const res = await request(app.getHttpServer()).get('/services').expect(200);
+    expect(res.body).toEqual([service]);
+  });
+
+  it('GET /services/:id returns 404 for unknown service', () =>
+    request(app.getHttpServer()).get('/services/nope').expect(404));
+
+  it('GET /availability returns slots for a future Tuesday', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/availability')
+      .query({ serviceId: 'svc', date: '2030-01-08' })
+      .expect(200);
+    expect(res.body).toEqual({
+      date: '2030-01-08',
+      timezone: 'America/New_York',
+      slots: [
+        { start: '2030-01-08T14:00:00.000Z', label: '9:00 AM' },
+        { start: '2030-01-08T15:00:00.000Z', label: '10:00 AM' },
+      ],
+    });
+  });
+
+  it('GET /availability rejects a malformed date', () =>
+    request(app.getHttpServer())
+      .get('/availability')
+      .query({ serviceId: 'svc', date: '08-01-2030' })
+      .expect(400));
+
+  it('GET /availability rejects an impossible date', () =>
+    request(app.getHttpServer())
+      .get('/availability')
+      .query({ serviceId: 'svc', date: '2030-02-30' })
+      .expect(400));
+
+  it('GET /availability rejects unknown query params', () =>
+    request(app.getHttpServer())
+      .get('/availability')
+      .query({ serviceId: 'svc', date: '2030-01-08', foo: 'x' })
+      .expect(400));
+
+  it('GET /availability/days marks open days', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/availability/days')
+      .query({ serviceId: 'svc', month: '2030-01' })
+      .expect(200);
+    const body = res.body as { days: { date: string; available: boolean }[] };
+    expect(body.days).toHaveLength(31);
+    expect(body.days.filter((d) => d.available).map((d) => d.date)).toEqual([
+      '2030-01-01',
+      '2030-01-08',
+      '2030-01-15',
+      '2030-01-22',
+      '2030-01-29',
+    ]);
+  });
+
+  it('GET /availability/days rejects a bad month', () =>
+    request(app.getHttpServer())
+      .get('/availability/days')
+      .query({ serviceId: 'svc', month: '2030-13' })
+      .expect(400));
+});

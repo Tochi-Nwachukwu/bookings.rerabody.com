@@ -1,0 +1,128 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { BookingStatus } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { ServicesService } from '../services/services.service';
+import { SettingsService } from '../settings/settings.service';
+import { computeSlots, Interval } from './availability.engine';
+import { localToUtc } from './timezone';
+
+const DAY = 24 * 60 * 60_000;
+
+/** Statuses that occupy the calendar; must match the Booking_no_overlap constraint. */
+export const BLOCKING_STATUSES: BookingStatus[] = ['PENDING', 'CONFIRMED'];
+
+export function isRealDate(date: string): boolean {
+  const [y, m, d] = date.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
+export function datesOfMonth(month: string): string[] {
+  const [y, m] = month.split('-').map(Number);
+  const count = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return Array.from(
+    { length: count },
+    (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`,
+  );
+}
+
+export interface Slot {
+  start: string; // ISO UTC
+  label: string; // "9:00 AM" in salon time
+}
+
+@Injectable()
+export class AvailabilityService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly services: ServicesService,
+    private readonly settings: SettingsService,
+  ) {}
+
+  async slotsForDate(serviceId: string, date: string, now = new Date()) {
+    if (!isRealDate(date))
+      throw new BadRequestException('date is not a real calendar date');
+    const ctx = await this.load(serviceId, [date]);
+    const slots = this.compute(ctx, date, now).map((start) => ({
+      start: start.toISOString(),
+      label: ctx.formatTime.format(start),
+    }));
+    return { date, timezone: ctx.tz, slots };
+  }
+
+  /** Every date in the month with whether it has at least one open slot. */
+  async daysForMonth(serviceId: string, month: string, now = new Date()) {
+    const dates = datesOfMonth(month);
+    const ctx = await this.load(serviceId, dates);
+    return {
+      month,
+      timezone: ctx.tz,
+      days: dates.map((date) => ({
+        date,
+        available: this.compute(ctx, date, now).length > 0,
+      })),
+    };
+  }
+
+  private compute(
+    ctx: Awaited<ReturnType<AvailabilityService['load']>>,
+    date: string,
+    now: Date,
+  ) {
+    return computeSlots({
+      date,
+      tz: ctx.tz,
+      now,
+      service: ctx.service,
+      hours: ctx.hours,
+      busy: ctx.busy,
+      slotIntervalMin: ctx.settings.slotIntervalMin,
+      minNoticeHours: ctx.settings.minNoticeHours,
+      maxAdvanceDays: ctx.settings.maxAdvanceDays,
+    });
+  }
+
+  /** Loads everything needed to compute slots for the given (consecutive) local dates. */
+  private async load(serviceId: string, dates: string[]) {
+    const [service, settings] = await Promise.all([
+      this.services.getActive(serviceId),
+      this.settings.get(),
+    ]);
+    const tz = settings.timezone;
+
+    // Pad a day each side: a slot's buffer can run past midnight, and DST shifts offsets.
+    const from = new Date(localToUtc(dates[0], '00:00', tz).getTime() - DAY);
+    const to = new Date(
+      localToUtc(dates[dates.length - 1], '00:00', tz).getTime() + 2 * DAY,
+    );
+
+    const [hours, bookings, blocked] = await Promise.all([
+      this.prisma.businessHours.findMany(),
+      this.prisma.booking.findMany({
+        where: {
+          status: { in: BLOCKING_STATUSES },
+          start: { lt: to },
+          end: { gt: from },
+        },
+        select: { start: true, end: true },
+      }),
+      this.prisma.blockedTime.findMany({
+        where: { start: { lt: to }, end: { gt: from } },
+        select: { start: true, end: true },
+      }),
+    ]);
+
+    const busy: Interval[] = [...bookings, ...blocked];
+    const formatTime = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+
+    return { service, settings, tz, hours, busy, formatTime };
+  }
+}
