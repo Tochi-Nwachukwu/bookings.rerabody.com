@@ -1,11 +1,21 @@
+import Image from "next/image";
 import Link from "next/link";
+import { LOGO } from "@/lib/site";
 
 export default function SiteLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
       <header className="mx-auto w-full max-w-2xl px-4 pt-8 pb-4 sm:px-6">
-        <Link href="/" className="font-serif text-2xl tracking-tight text-ink">
-          Rera Beauty
+        <Link href="/" className="inline-block">
+          <Image
+            src={LOGO.src}
+            alt="Rera Beauty"
+            width={LOGO.width}
+            height={LOGO.height}
+            priority
+            unoptimized
+            className="h-10 w-auto"
+          />
         </Link>
       </header>
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 pb-16 sm:px-6">{children}</main>
