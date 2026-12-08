@@ -1,8 +1,9 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { BookingStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ServicesService } from '../services/services.service';
 import { SettingsService } from '../settings/settings.service';
+import { GoogleCalendarService } from '../calendar/google-calendar.service';
 import { computeSlots, Interval } from './availability.engine';
 import { localToUtc } from './timezone';
 
@@ -52,6 +53,7 @@ export class AvailabilityService {
     private readonly prisma: PrismaService,
     private readonly services: ServicesService,
     private readonly settings: SettingsService,
+    @Optional() private readonly google?: GoogleCalendarService,
   ) {}
 
   async slotsForDate(serviceId: string, date: string, now = new Date()) {
@@ -111,7 +113,7 @@ export class AvailabilityService {
       localToUtc(dates[dates.length - 1], '00:00', tz).getTime() + 2 * DAY,
     );
 
-    const [hours, bookings, blocked] = await Promise.all([
+    const [hours, bookings, blocked, googleBusy] = await Promise.all([
       this.prisma.businessHours.findMany(),
       this.prisma.booking.findMany({
         where: {
@@ -125,9 +127,10 @@ export class AvailabilityService {
         where: { start: { lt: to }, end: { gt: from } },
         select: { start: true, end: true },
       }),
+      this.google?.busy(from, to) ?? Promise.resolve([]),
     ]);
 
-    const busy: Interval[] = [...bookings, ...blocked];
+    const busy: Interval[] = [...bookings, ...blocked, ...googleBusy];
     const formatTime = new Intl.DateTimeFormat('en-US', {
       timeZone: tz,
       hour: 'numeric',

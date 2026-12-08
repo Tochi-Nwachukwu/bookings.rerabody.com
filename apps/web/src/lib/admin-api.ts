@@ -60,6 +60,12 @@ export interface AdminSettings {
   adminNotifyEmail: string | null;
 }
 
+export interface GoogleStatus {
+  configured: boolean;
+  connected: boolean;
+  calendarId: string | null;
+}
+
 /** Calls the admin API with the signed-in owner's token; sends them to login if it lapsed. */
 export async function adminApi<T>(path: string, init?: RequestInit): Promise<T> {
   const token = (await cookies()).get(ADMIN_COOKIE)?.value;

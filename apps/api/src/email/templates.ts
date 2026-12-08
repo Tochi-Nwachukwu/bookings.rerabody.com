@@ -1,5 +1,5 @@
 import { FullBooking } from '../bookings/booking-events';
-import { describeWhen } from '../bookings/bookings.service';
+import { describeWhen } from '../bookings/describe-when';
 import { webUrl } from '../config/env';
 
 export interface Rendered {

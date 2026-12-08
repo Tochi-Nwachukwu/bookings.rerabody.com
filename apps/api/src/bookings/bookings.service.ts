@@ -14,6 +14,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ServicesService } from '../services/services.service';
 import { SettingsService } from '../settings/settings.service';
 import { bookingInclude } from './booking-events';
+import { describeWhen } from './describe-when';
 import { publicBooking } from './booking-view';
 import { CreateBookingDto } from './bookings.dto';
 
@@ -26,22 +27,6 @@ export const MIN_HOLD_MINUTES = 30;
 export function isOverlapViolation(e: unknown): boolean {
   const msg = e instanceof Error ? e.message : String(e);
   return msg.includes('Booking_no_overlap') || msg.includes('23P01');
-}
-
-/** "Tuesday, December 8 at 9:00 AM (Atlanta time)" */
-export function describeWhen(start: Date, tz: string): string {
-  const day = new Intl.DateTimeFormat('en-US', {
-    timeZone: tz,
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-  }).format(start);
-  const time = new Intl.DateTimeFormat('en-US', {
-    timeZone: tz,
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(start);
-  return `${day} at ${time} (Atlanta time)`;
 }
 
 @Injectable()

@@ -192,3 +192,25 @@ export async function saveSettings(_: ActionState, form: FormData): Promise<Acti
     return "Settings saved.";
   });
 }
+
+// ---- Google Calendar ----
+
+export async function connectGoogle(): Promise<ActionState> {
+  const res = await attempt(async () => {
+    const { url, error } = await adminApi<{ url: string | null; error?: string }>(
+      "/google/connect",
+      { method: "POST" },
+    );
+    if (!url) throw new ApiError(400, error ?? "Google Calendar isn't available.");
+    redirect(url);
+  });
+  return res;
+}
+
+export async function disconnectGoogle(): Promise<ActionState> {
+  return attempt(async () => {
+    await adminApi("/google/disconnect", { method: "POST" });
+    revalidatePath("/admin/settings");
+    return "Google Calendar disconnected. New bookings won't be added to it.";
+  });
+}

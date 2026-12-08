@@ -7,11 +7,15 @@ export class TokenService {
   private readonly secret = process.env.JWT_SECRET || 'dev-only-secret';
   private readonly ttlSeconds = 12 * 60 * 60;
 
-  sign(claims: Record<string, unknown>, now = Date.now()): string {
+  sign(
+    claims: Record<string, unknown>,
+    now = Date.now(),
+    ttlSeconds = this.ttlSeconds,
+  ): string {
     const iat = Math.floor(now / 1000);
     const header = b64(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
     const payload = b64(
-      JSON.stringify({ ...claims, iat, exp: iat + this.ttlSeconds }),
+      JSON.stringify({ ...claims, iat, exp: iat + ttlSeconds }),
     );
     return `${header}.${payload}.${this.mac(`${header}.${payload}`)}`;
   }
