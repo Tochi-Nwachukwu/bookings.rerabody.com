@@ -60,8 +60,9 @@ Admin (JWT): `/admin/auth/login`, `/admin/bookings`, `/admin/services`,
 3. API creates a Stripe Checkout Session and returns its URL.
 4. Stripe webhook `checkout.session.completed` → booking **CONFIRMED** →
    confirmation email to customer, notification to owner, Google Calendar event.
-5. A job runs every minute and marks unpaid holds past `holdExpiresAt` as
-   **EXPIRED**, which frees the slot. (Replaces Redis; `REDIS_URL` can be removed.)
+5. Unpaid holds lapse on their own: availability ignores holds past
+   `holdExpiresAt`, and creating a booking first marks lapsed holds **EXPIRED**
+   so the overlap constraint frees the slot. No background job or Redis needed.
 6. Cancel from `/manage/[token]` or admin: **CANCELLED**; Stripe refund if 24h+
    before start; calendar event deleted; emails sent.
 
@@ -75,8 +76,8 @@ Each phase ends with something runnable and is committed separately.
 |---|---|---|
 | 0 | Monorepo, database schema, overlap guard, availability engine + tests | ✅ Done |
 | 1 | **Public API**: services, availability (days + slots) using hours, blocked times and bookings; settings loader; input validation; CORS | ✅ Done |
-| 2 | **Customer pages (no payment yet)**: layout and branding, services list, date/slot picker, details form; booking creates a PENDING hold | ⬜ Next |
-| 3 | **Stripe payment**: Checkout session, webhook, success/cancelled pages, hold-expiry job | ⬜ |
+| 2 | **Customer pages (no payment yet)**: layout and branding, services list, date/slot picker, details form; booking creates a PENDING hold | ✅ Done |
+| 3 | **Stripe payment**: Checkout session, webhook, success/cancelled pages, handle payment arriving after a hold lapsed | ⬜ Next |
 | 4 | **Emails** (Resend): confirmation, owner notification, cancellation, reminder 24h before | ⬜ |
 | 5 | **Manage & cancel**: `/manage/[token]`, refund rule, policies page | ⬜ |
 | 6 | **Admin dashboard**: login, bookings list/detail, services, hours & blocked times, settings | ⬜ |

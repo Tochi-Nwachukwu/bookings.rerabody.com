@@ -95,13 +95,16 @@ describe('AvailabilityService.slotsForDate', () => {
     expect(res.slots.map((s) => s.label)).toEqual(['10:00 AM']);
   });
 
-  it('only counts held or paid bookings as busy', async () => {
+  it('only counts paid bookings and unexpired holds as busy', async () => {
     const { svc, prisma } = make();
     await svc.slotsForDate('svc', '2026-12-08', NOW);
     expect(prisma.booking.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          status: { in: ['PENDING', 'CONFIRMED'] },
+          OR: [
+            { status: 'CONFIRMED' },
+            { status: 'PENDING', holdExpiresAt: { gt: NOW } },
+          ],
         }) as unknown,
       }),
     );

@@ -29,6 +29,7 @@ const prisma = {
       id: 1,
       timezone: 'America/New_York',
       minNoticeHours: 0,
+      holdMinutes: 15,
       maxAdvanceDays: 36500,
       slotIntervalMin: 60,
     }),
@@ -40,7 +41,18 @@ const prisma = {
         { weekday: 2, openTime: '09:00', closeTime: '11:00' },
       ]),
   },
-  booking: { findMany: jest.fn().mockResolvedValue([]) },
+  booking: {
+    findMany: jest.fn().mockResolvedValue([]),
+    updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    create: jest.fn((args: { data: Record<string, unknown> }) =>
+      Promise.resolve({ id: 'b1', ...args.data }),
+    ),
+  },
+  customer: {
+    findFirst: jest.fn().mockResolvedValue(null),
+    create: jest.fn().mockResolvedValue({ id: 'c1' }),
+  },
+  $transaction: jest.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
   blockedTime: { findMany: jest.fn().mockResolvedValue([]) },
   $queryRaw: jest.fn().mockResolvedValue([1]),
   $connect: jest.fn(),
@@ -126,4 +138,44 @@ describe('Public API (e2e)', () => {
       .get('/availability/days')
       .query({ serviceId: 'svc', month: '2030-13' })
       .expect(400));
+
+  describe('POST /bookings', () => {
+    const valid = {
+      serviceId: 'svc',
+      start: '2030-01-08T14:00:00.000Z',
+      name: 'Ada Obi',
+      email: 'ada@example.com',
+    };
+
+    it('holds an offered slot', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/bookings')
+        .send(valid)
+        .expect(201);
+      expect(res.body).toMatchObject({
+        id: 'b1',
+        status: 'PENDING',
+        start: valid.start,
+        service: { name: 'Silk Press', priceCents: 8500 },
+      });
+    });
+
+    it('returns 409 for a time that is not offered', () =>
+      request(app.getHttpServer())
+        .post('/bookings')
+        .send({ ...valid, start: '2030-01-08T03:00:00.000Z' })
+        .expect(409));
+
+    it('rejects an invalid email', () =>
+      request(app.getHttpServer())
+        .post('/bookings')
+        .send({ ...valid, email: 'not-an-email' })
+        .expect(400));
+
+    it('rejects a missing name', () =>
+      request(app.getHttpServer())
+        .post('/bookings')
+        .send({ ...valid, name: '' })
+        .expect(400));
+  });
 });

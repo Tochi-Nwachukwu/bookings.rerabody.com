@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { BookingStatus } from '@prisma/client';
+import { BookingStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ServicesService } from '../services/services.service';
 import { SettingsService } from '../settings/settings.service';
@@ -8,8 +8,19 @@ import { localToUtc } from './timezone';
 
 const DAY = 24 * 60 * 60_000;
 
-/** Statuses that occupy the calendar; must match the Booking_no_overlap constraint. */
-export const BLOCKING_STATUSES: BookingStatus[] = ['PENDING', 'CONFIRMED'];
+/**
+ * Bookings that occupy the calendar: paid ones, and holds that haven't lapsed.
+ * Lapsed holds are marked EXPIRED by BookingsService before inserting, so the
+ * Booking_no_overlap constraint agrees with this filter.
+ */
+export function occupyingBookings(now: Date): Prisma.BookingWhereInput {
+  return {
+    OR: [
+      { status: BookingStatus.CONFIRMED },
+      { status: BookingStatus.PENDING, holdExpiresAt: { gt: now } },
+    ],
+  };
+}
 
 export function isRealDate(date: string): boolean {
   const [y, m, d] = date.split('-').map(Number);
@@ -46,7 +57,7 @@ export class AvailabilityService {
   async slotsForDate(serviceId: string, date: string, now = new Date()) {
     if (!isRealDate(date))
       throw new BadRequestException('date is not a real calendar date');
-    const ctx = await this.load(serviceId, [date]);
+    const ctx = await this.load(serviceId, [date], now);
     const slots = this.compute(ctx, date, now).map((start) => ({
       start: start.toISOString(),
       label: ctx.formatTime.format(start),
@@ -57,7 +68,7 @@ export class AvailabilityService {
   /** Every date in the month with whether it has at least one open slot. */
   async daysForMonth(serviceId: string, month: string, now = new Date()) {
     const dates = datesOfMonth(month);
-    const ctx = await this.load(serviceId, dates);
+    const ctx = await this.load(serviceId, dates, now);
     return {
       month,
       timezone: ctx.tz,
@@ -87,7 +98,7 @@ export class AvailabilityService {
   }
 
   /** Loads everything needed to compute slots for the given (consecutive) local dates. */
-  private async load(serviceId: string, dates: string[]) {
+  private async load(serviceId: string, dates: string[], now: Date) {
     const [service, settings] = await Promise.all([
       this.services.getActive(serviceId),
       this.settings.get(),
@@ -104,7 +115,7 @@ export class AvailabilityService {
       this.prisma.businessHours.findMany(),
       this.prisma.booking.findMany({
         where: {
-          status: { in: BLOCKING_STATUSES },
+          ...occupyingBookings(now),
           start: { lt: to },
           end: { gt: from },
         },

@@ -1,26 +1,53 @@
 @import "tailwindcss";
 
+/*
+ * Rera Beauty design tokens. Swap these when final brand colours/fonts arrive;
+ * every page uses them through the Tailwind names below (bg-paper, text-ink…).
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --paper: #f8f4f6; /* page background, cool blush white */
+  --surface: #ffffff;
+  --ink: #2b1a25; /* aubergine text */
+  --muted: #6f5f69; /* secondary text */
+  --line: #e6dae1; /* borders */
+  --accent: #7c2d52; /* mulberry: actions, selection */
+  --accent-ink: #ffffff;
+  --accent-soft: #f2e3ea;
+  --good: #3e6a56; /* confirmations */
+  --bad: #a3263a; /* errors */
+  color-scheme: light;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-good: var(--good);
+  --color-bad: var(--bad);
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  line-height: 1.55;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
 }
