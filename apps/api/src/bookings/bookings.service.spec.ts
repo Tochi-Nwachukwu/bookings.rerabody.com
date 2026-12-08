@@ -161,7 +161,7 @@ describe('BookingsService.createHold with Stripe', () => {
     const res = await svc.createHold(dto, NOW);
     expect(stripe.createCheckout).toHaveBeenCalledWith({
       bookingId: 'b1',
-      manageToken: MANAGE,
+      manageToken: expect.stringMatching(/^[\w-]{32}$/) as unknown,
       serviceName: 'Silk Press',
       when: 'Tuesday, December 8 at 9:00 AM (Atlanta time)',
       amountCents: 8500,

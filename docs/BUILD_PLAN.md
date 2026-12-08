@@ -78,9 +78,9 @@ Each phase ends with something runnable and is committed separately.
 | 1 | **Public API**: services, availability (days + slots) using hours, blocked times and bookings; settings loader; input validation; CORS | ✅ Done |
 | 2 | **Customer pages (no payment yet)**: layout and branding, services list, date/slot picker, details form; booking creates a PENDING hold | ✅ Done |
 | 3 | **Stripe payment**: Checkout session, webhook, success/cancelled pages, handle payment arriving after a hold lapsed | ✅ Done |
-| 4 | **Emails** (Resend): confirmation, owner notification, cancellation, reminder 24h before | ⬜ Next |
+| 4 | **Emails** (Resend): confirmation, owner notification, cancellation, reminder 24h before | ✅ Done |
 | 5 | **Manage & cancel**: `/manage/[token]`, refund rule, policies page | ✅ Done |
-| 6 | **Admin dashboard**: login, bookings list/detail, services, hours & blocked times, settings | ⬜ |
+| 6 | **Admin dashboard**: login, bookings list/detail, services, hours & blocked times, settings | ⬜ Next |
 | 7 | **Google Calendar**: connect via OAuth, create/delete events, treat Google busy times as unavailable | ⬜ |
 | 8 | **Launch**: deploy web (Vercel) and API (Render/Railway/Fly), Neon production branch, live Stripe keys, DNS for bookings.rerabody.com, `sitemap.ts` + `robots.ts` (public pages only), smoke test a real booking | ⬜ |
 
