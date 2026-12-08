@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { CreateBookingDto } from './bookings.dto';
 import { BookingsService } from './bookings.service';
+import { HoldRateLimitGuard } from './hold-rate-limit.guard';
 
 @Controller('bookings')
 export class BookingsController {
@@ -8,6 +9,7 @@ export class BookingsController {
 
   /** POST /bookings → holds the slot and returns the Stripe Checkout URL. */
   @Post()
+  @UseGuards(HoldRateLimitGuard)
   create(@Body() dto: CreateBookingDto) {
     return this.bookings.createHold(dto);
   }
