@@ -127,11 +127,6 @@ export function ManageBooking({ token, initial }: { token: string; initial: Mana
           <p className="text-muted">This appointment has started and can&apos;t be cancelled online.</p>
         )}
 
-        <p className="text-sm text-muted">
-          <Link href="/policies" className="underline underline-offset-4">
-            Cancellation policy
-          </Link>
-        </p>
       </div>
     </>
   );

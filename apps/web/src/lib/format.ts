@@ -86,3 +86,23 @@ export function googleCalendarUrl(b: {
   });
   return `https://calendar.google.com/calendar/render?${params}`;
 }
+
+/** Salon-local calendar date of an instant, "YYYY-MM-DD". */
+export function salonDateOf(iso: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: SALON_TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(iso));
+}
+
+/** "Tue, Dec 8" in salon time. */
+export function formatShortDate(iso: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: SALON_TZ,
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  }).format(new Date(iso));
+}

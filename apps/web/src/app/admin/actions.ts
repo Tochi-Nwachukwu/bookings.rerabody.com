@@ -1,0 +1,194 @@
+"use server";
+
+import { cookies } from "next/headers";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { API_URL, ApiError } from "@/lib/api";
+import { ADMIN_COOKIE, adminApi, AdminBooking, HoursWindow } from "@/lib/admin-api";
+
+export interface ActionState {
+  error?: string;
+  ok?: string;
+}
+
+const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+const int = (f: FormData, k: string) => Number.parseInt(str(f, k), 10);
+
+/** Turns API failures into a message for the form; lets Next redirects through. */
+async function attempt(fn: () => Promise<string | void>): Promise<ActionState> {
+  try {
+    const ok = await fn();
+    return ok ? { ok } : {};
+  } catch (e) {
+    if (e instanceof ApiError) return { error: e.message };
+    throw e;
+  }
+}
+
+// ---- Session ----
+
+export async function login(_: ActionState, form: FormData): Promise<ActionState> {
+  const res = await fetch(`${API_URL}/admin/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      email: str(form, "email"),
+      password: String(form.get("password") ?? ""),
+    }),
+    cache: "no-store",
+  }).catch(() => null);
+  if (!res) return { error: "The booking server isn't responding. Try again in a minute." };
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { message?: string } | null;
+    return {
+      error:
+        res.status === 400
+          ? "Enter your email and password."
+          : (body?.message ?? "Sign-in failed."),
+    };
+  }
+  const { token } = (await res.json()) as { token: string };
+  (await cookies()).set(ADMIN_COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 12 * 60 * 60,
+  });
+  redirect("/admin");
+}
+
+export async function logout() {
+  (await cookies()).delete(ADMIN_COOKIE);
+  redirect("/admin/login");
+}
+
+// ---- Bookings ----
+
+export async function cancelBooking(
+  id: string,
+  _: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const refund = form.get("refund") === "on";
+  return attempt(async () => {
+    const b = await adminApi<AdminBooking>(`/bookings/${id}/cancel`, {
+      method: "POST",
+      body: JSON.stringify({ refund }),
+    });
+    revalidatePath("/admin", "layout");
+    return b.refundedCents > 0 || !refund
+      ? "Booking cancelled. The customer has been emailed."
+      : "Booking cancelled, but the refund failed. Refund it from the Stripe dashboard.";
+  });
+}
+
+export async function completeBooking(id: string): Promise<ActionState> {
+  return attempt(async () => {
+    await adminApi(`/bookings/${id}/complete`, { method: "POST" });
+    revalidatePath("/admin", "layout");
+    return "Marked as completed.";
+  });
+}
+
+// ---- Services ----
+
+export async function saveService(
+  id: string | null,
+  _: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const price = Number.parseFloat(str(form, "price"));
+  const body = {
+    name: str(form, "name"),
+    description: str(form, "description") || null,
+    durationMin: int(form, "durationMin"),
+    bufferMin: int(form, "bufferMin") || 0,
+    priceCents: Number.isFinite(price) ? Math.round(price * 100) : -1,
+    active: form.get("active") === "on",
+    sortOrder: int(form, "sortOrder") || 0,
+  };
+  if (!body.name) return { error: "Give the service a name." };
+  if (!Number.isFinite(body.durationMin)) return { error: "Enter how long the service takes." };
+  if (body.priceCents < 0) return { error: "Enter a price, like 85 or 85.50." };
+
+  const result = await attempt(async () => {
+    await adminApi(id ? `/services/${id}` : "/services", {
+      method: id ? "PATCH" : "POST",
+      body: JSON.stringify(body),
+    });
+    revalidatePath("/admin/services");
+    revalidatePath("/");
+  });
+  if (result.error) return result;
+  redirect("/admin/services");
+}
+
+// ---- Hours and time off ----
+
+export async function saveHours(_: ActionState, form: FormData): Promise<ActionState> {
+  const windows: HoursWindow[] = [];
+  for (let day = 0; day < 7; day++) {
+    if (form.get(`open-${day}`) !== "on") continue;
+    windows.push({
+      weekday: day,
+      openTime: str(form, `from-${day}`),
+      closeTime: str(form, `to-${day}`),
+    });
+  }
+  return attempt(async () => {
+    await adminApi("/hours", { method: "PUT", body: JSON.stringify({ windows }) });
+    revalidatePath("/admin/hours");
+    return "Opening hours saved.";
+  });
+}
+
+export async function addTimeOff(_: ActionState, form: FormData): Promise<ActionState> {
+  const allDay = form.get("allDay") === "on";
+  const body = {
+    date: str(form, "date"),
+    endDate: str(form, "endDate") || undefined,
+    startTime: allDay ? undefined : str(form, "startTime") || undefined,
+    endTime: allDay ? undefined : str(form, "endTime") || undefined,
+    reason: str(form, "reason") || undefined,
+  };
+  if (!body.date) return { error: "Choose the first day off." };
+  if (!allDay && (!body.startTime || !body.endTime)) {
+    return { error: "Enter a start and end time, or tick “Whole day”." };
+  }
+  return attempt(async () => {
+    const res = await adminApi<{ conflicts: AdminBooking[] }>("/blocked-times", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    revalidatePath("/admin/hours");
+    const n = res.conflicts.length;
+    if (!n) return "Time off added.";
+    return n === 1
+      ? "Time off added. One paid booking falls inside it: open it from Bookings to cancel and refund."
+      : `Time off added. ${n} paid bookings fall inside it: open them from Bookings to cancel and refund.`;
+  });
+}
+
+export async function removeTimeOff(id: string): Promise<void> {
+  await adminApi(`/blocked-times/${id}`, { method: "DELETE" });
+  revalidatePath("/admin/hours");
+}
+
+// ---- Settings ----
+
+export async function saveSettings(_: ActionState, form: FormData): Promise<ActionState> {
+  const body = {
+    minNoticeHours: int(form, "minNoticeHours"),
+    maxAdvanceDays: int(form, "maxAdvanceDays"),
+    holdMinutes: int(form, "holdMinutes"),
+    refundCutoffHours: int(form, "refundCutoffHours"),
+    slotIntervalMin: int(form, "slotIntervalMin"),
+    adminNotifyEmail: str(form, "adminNotifyEmail") || null,
+  };
+  return attempt(async () => {
+    await adminApi("/settings", { method: "PUT", body: JSON.stringify(body) });
+    revalidatePath("/admin/settings");
+    return "Settings saved.";
+  });
+}

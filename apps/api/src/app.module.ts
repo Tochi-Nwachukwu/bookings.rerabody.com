@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { AdminModule } from './admin/admin.module';
 import { AppController } from './app.controller';
 import { AvailabilityModule } from './availability/availability.module';
 import { BookingsModule } from './bookings/bookings.module';
@@ -19,6 +20,7 @@ import { SettingsModule } from './settings/settings.module';
     AvailabilityModule,
     BookingsModule,
     EmailModule,
+    AdminModule,
   ],
   controllers: [AppController],
 })

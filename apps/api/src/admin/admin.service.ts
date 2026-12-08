@@ -1,0 +1,222 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { BookingStatus, Prisma } from '@prisma/client';
+import { isRealDate } from '../availability/availability.service';
+import { localToUtc } from '../availability/timezone';
+import { bookingInclude } from '../bookings/booking-events';
+import { cancelPolicy, LifecycleService } from '../bookings/lifecycle.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { SettingsService } from '../settings/settings.service';
+import {
+  BlockedTimeDto,
+  HoursWindowDto,
+  ServiceDto,
+  SettingsDto,
+} from './admin.dto';
+
+const DAY = 24 * 60 * 60_000;
+
+function nextDate(date: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d) + DAY).toISOString().slice(0, 10);
+}
+
+/** Validates weekly hours: each window opens before it closes, and none overlap. */
+export function checkHours(windows: HoursWindowDto[]): void {
+  for (const w of windows) {
+    if (w.openTime >= w.closeTime) {
+      throw new BadRequestException(`Opening time must be before closing time`);
+    }
+  }
+  for (let day = 0; day < 7; day++) {
+    const list = windows
+      .filter((w) => w.weekday === day)
+      .sort((a, b) => a.openTime.localeCompare(b.openTime));
+    for (let i = 1; i < list.length; i++) {
+      if (list[i].openTime < list[i - 1].closeTime) {
+        throw new BadRequestException('Opening hours on the same day overlap');
+      }
+    }
+  }
+}
+
+/** Converts time off entered in salon time into a UTC range. */
+export function blockedRange(
+  dto: BlockedTimeDto,
+  tz: string,
+): { start: Date; end: Date } {
+  const endDate = dto.endDate ?? dto.date;
+  if (!isRealDate(dto.date) || !isRealDate(endDate)) {
+    throw new BadRequestException('Enter a real date');
+  }
+  if (endDate < dto.date)
+    throw new BadRequestException('End date is before start date');
+  const start = localToUtc(dto.date, dto.startTime ?? '00:00', tz);
+  const end = dto.endTime
+    ? localToUtc(endDate, dto.endTime, tz)
+    : localToUtc(nextDate(endDate), '00:00', tz);
+  if (end <= start)
+    throw new BadRequestException('Time off must end after it starts');
+  return { start, end };
+}
+
+@Injectable()
+export class AdminService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: SettingsService,
+    private readonly lifecycle: LifecycleService,
+  ) {}
+
+  // ---- Bookings ----
+
+  async listBookings(
+    view: 'upcoming' | 'past' | 'cancelled' | 'all' = 'upcoming',
+  ) {
+    const now = new Date();
+    const where: Prisma.BookingWhereInput =
+      view === 'upcoming'
+        ? { status: BookingStatus.CONFIRMED, end: { gte: now } }
+        : view === 'past'
+          ? {
+              status: {
+                in: [BookingStatus.CONFIRMED, BookingStatus.COMPLETED],
+              },
+              end: { lt: now },
+            }
+          : view === 'cancelled'
+            ? { status: BookingStatus.CANCELLED }
+            : {};
+    return this.prisma.booking.findMany({
+      where,
+      include: bookingInclude,
+      orderBy: { start: view === 'upcoming' ? 'asc' : 'desc' },
+      take: 300,
+    });
+  }
+
+  async getBooking(id: string) {
+    const [b, s] = await Promise.all([
+      this.prisma.booking.findUnique({
+        where: { id },
+        include: bookingInclude,
+      }),
+      this.settings.get(),
+    ]);
+    if (!b) throw new NotFoundException('Booking not found');
+    return { ...b, ...cancelPolicy(b, new Date(), s.refundCutoffHours) };
+  }
+
+  async cancelBooking(id: string, refund: boolean) {
+    await this.lifecycle.cancel(id, { by: 'salon', refund });
+    return this.getBooking(id);
+  }
+
+  async completeBooking(id: string) {
+    await this.lifecycle.markCompleted(id);
+    return this.getBooking(id);
+  }
+
+  // ---- Services ----
+
+  listServices() {
+    return this.prisma.service.findMany({
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    });
+  }
+
+  async getService(id: string) {
+    const s = await this.prisma.service.findUnique({ where: { id } });
+    if (!s) throw new NotFoundException('Service not found');
+    return s;
+  }
+
+  createService(dto: ServiceDto) {
+    return this.prisma.service.create({
+      data: { ...dto, description: dto.description || null },
+    });
+  }
+
+  async updateService(id: string, dto: ServiceDto) {
+    await this.getService(id);
+    return this.prisma.service.update({
+      where: { id },
+      data: { ...dto, description: dto.description || null },
+    });
+  }
+
+  // ---- Hours and time off ----
+
+  listHours() {
+    return this.prisma.businessHours.findMany({
+      orderBy: [{ weekday: 'asc' }, { openTime: 'asc' }],
+    });
+  }
+
+  async replaceHours(windows: HoursWindowDto[]) {
+    checkHours(windows);
+    await this.prisma.$transaction([
+      this.prisma.businessHours.deleteMany(),
+      this.prisma.businessHours.createMany({ data: windows }),
+    ]);
+    return this.listHours();
+  }
+
+  listBlockedTimes() {
+    return this.prisma.blockedTime.findMany({
+      where: { end: { gt: new Date() } },
+      orderBy: { start: 'asc' },
+    });
+  }
+
+  /** Adds time off and lists paid bookings inside it, which the owner must handle. */
+  async addBlockedTime(dto: BlockedTimeDto) {
+    const { timezone } = await this.settings.get();
+    const range = blockedRange(dto, timezone);
+    const blocked = await this.prisma.blockedTime.create({
+      data: { ...range, reason: dto.reason?.trim() || null },
+    });
+    const conflicts = await this.prisma.booking.findMany({
+      where: {
+        status: BookingStatus.CONFIRMED,
+        start: { lt: range.end },
+        end: { gt: range.start },
+      },
+      include: bookingInclude,
+      orderBy: { start: 'asc' },
+    });
+    return { blocked, conflicts };
+  }
+
+  async removeBlockedTime(id: string) {
+    const { count } = await this.prisma.blockedTime.deleteMany({
+      where: { id },
+    });
+    if (!count) throw new NotFoundException('Time off not found');
+    return { removed: true };
+  }
+
+  // ---- Settings ----
+
+  getSettings() {
+    return this.settings.get();
+  }
+
+  updateSettings(dto: SettingsDto) {
+    return this.prisma.settings.upsert({
+      where: { id: 1 },
+      update: {
+        ...dto,
+        adminNotifyEmail: dto.adminNotifyEmail?.trim() || null,
+      },
+      create: {
+        id: 1,
+        ...dto,
+        adminNotifyEmail: dto.adminNotifyEmail?.trim() || null,
+      },
+    });
+  }
+}

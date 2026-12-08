@@ -1,0 +1,86 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState } from "react";
+import { Field, FormMessage, inputClass, SubmitButton } from "@/components/admin/Form";
+import type { AdminService } from "@/lib/admin-api";
+import { saveService } from "../../actions";
+
+export function ServiceForm({ service }: { service?: AdminService }) {
+  const [state, action] = useActionState(saveService.bind(null, service?.id ?? null), {});
+  return (
+    <form action={action} className="mt-8 max-w-xl space-y-5">
+      <Field label="Name">
+        <input name="name" required maxLength={100} defaultValue={service?.name} className={inputClass} />
+      </Field>
+      <Field label="Description" hint="Optional. Shown under the name on the booking page.">
+        <textarea
+          name="description"
+          rows={2}
+          maxLength={500}
+          defaultValue={service?.description ?? ""}
+          className={inputClass}
+        />
+      </Field>
+      <div className="grid gap-5 sm:grid-cols-3">
+        <Field label="Price (USD)">
+          <input
+            name="price"
+            inputMode="decimal"
+            required
+            pattern="\d+(\.\d{1,2})?"
+            defaultValue={service ? (service.priceCents / 100).toFixed(service.priceCents % 100 ? 2 : 0) : ""}
+            className={inputClass}
+          />
+        </Field>
+        <Field label="Length (minutes)">
+          <input
+            name="durationMin"
+            type="number"
+            min={5}
+            max={720}
+            step={5}
+            required
+            defaultValue={service?.durationMin ?? 60}
+            className={inputClass}
+          />
+        </Field>
+        <Field label="Cleanup after (minutes)" hint="Blocked, not shown to customers.">
+          <input
+            name="bufferMin"
+            type="number"
+            min={0}
+            max={240}
+            step={5}
+            defaultValue={service?.bufferMin ?? 15}
+            className={inputClass}
+          />
+        </Field>
+      </div>
+      <Field label="Position in list" hint="Lower numbers show first.">
+        <input
+          name="sortOrder"
+          type="number"
+          defaultValue={service?.sortOrder ?? 0}
+          className={`${inputClass} sm:w-32`}
+        />
+      </Field>
+      <label className="flex items-center gap-3">
+        <input
+          type="checkbox"
+          name="active"
+          defaultChecked={service?.active ?? true}
+          className="h-4 w-4 accent-accent"
+        />
+        <span>Customers can book this service</span>
+      </label>
+      <FormMessage state={state} />
+      <div className="flex flex-wrap items-center gap-4">
+        <SubmitButton pending="Saving…">{service ? "Save changes" : "Add service"}</SubmitButton>
+        <Link href="/admin/services" className="text-muted hover:text-ink">
+          Cancel
+        </Link>
+      </div>
+    </form>
+  );
+}
