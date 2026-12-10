@@ -15,6 +15,18 @@ const SCOPES = [
 const API = 'https://www.googleapis.com/calendar/v3';
 const BUSY_CACHE_MS = 60_000;
 
+/**
+ * Set on every booking event, whatever the owner's calendar defaults are:
+ * a phone alert 1 hour before and an email from Google the day before.
+ */
+export const EVENT_REMINDERS = {
+  useDefault: false,
+  overrides: [
+    { method: 'popup', minutes: 60 },
+    { method: 'email', minutes: 24 * 60 },
+  ],
+};
+
 type Fetch = typeof fetch;
 
 /**
@@ -180,7 +192,7 @@ export class GoogleCalendarService implements OnModuleInit {
             ).toISOString(),
             timeZone: timezone,
           },
-          reminders: { useDefault: true },
+          reminders: EVENT_REMINDERS,
         }),
       },
     );

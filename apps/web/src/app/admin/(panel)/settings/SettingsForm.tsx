@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { Field, FormMessage, inputClass, SubmitButton } from "@/components/admin/Form";
 import type { AdminSettings } from "@/lib/admin-api";
+import { formatClock } from "@/lib/format";
 import { saveSettings } from "../../actions";
 
 const narrow = `${inputClass} w-32`;
@@ -71,6 +72,23 @@ export function SettingsForm({ settings: s }: { settings: AdminSettings }) {
         <legend className="font-serif text-xl">Notifications</legend>
         <Field label="Send booking notices to" hint="New bookings, cancellations and consultation requests. Leave empty to use the address set on the server.">
           <input name="adminNotifyEmail" type="email" defaultValue={s.adminNotifyEmail ?? ""} className={inputClass} />
+        </Field>
+        <Field
+          label="Email me tomorrow's schedule at"
+          hint="A list of the next day's appointments, sent to the address above. Skipped when there are none."
+        >
+          <select
+            name="ownerDigestHour"
+            defaultValue={s.ownerDigestHour === null ? "off" : String(s.ownerDigestHour)}
+            className={`${inputClass} w-48`}
+          >
+            <option value="off">Don&apos;t send</option>
+            {Array.from({ length: 24 }, (_, h) => (
+              <option key={h} value={h}>
+                {formatClock(`${String(h).padStart(2, "0")}:00`)}
+              </option>
+            ))}
+          </select>
         </Field>
       </fieldset>
 

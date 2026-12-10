@@ -30,13 +30,13 @@ Stack: Next.js web (`apps/web`), NestJS API (`apps/api`), Postgres via Prisma
 | Route | Page | What it does |
 |---|---|---|
 | `/admin/login` | Login | Email and password. |
-| `/admin` | Upcoming | Today and upcoming bookings, filter by status. |
+| `/admin` | Bookings | Upcoming / past / cancelled lists, and a month **Calendar** view with time off (`?view=calendar&month=YYYY-MM`). |
 | `/admin/bookings/[id]` | Booking detail | Customer info, payment, cancel/refund, mark completed. |
 | `/admin/requests` | Requests | Consultation requests; mark New / Contacted / Booked / Closed. |
 | `/admin/services` | Services | Add, edit, hide, reorder services; category, booking mode (online or consultation), photo upload. |
 | `/admin/add-ons` | Add-ons | Extras offered at checkout, for all or selected services. |
 | `/admin/hours` | Hours & time off | Weekly opening hours, blocked dates/times. |
-| `/admin/settings` | Settings | Notice period, booking window, hold time, cancellation window, early/late fee and standard hours, notification email, connect Google Calendar. |
+| `/admin/settings` | Settings | Notice period, booking window, hold time, cancellation window, early/late fee and standard hours, notification email, evening schedule email hour, connect Google Calendar. |
 
 ### API endpoints (`apps/api`)
 
@@ -107,3 +107,10 @@ Each phase ends with something runnable and is committed separately.
 - Service list and prices to seed for launch.
 - Opening hours.
 - Where the API will be hosted (affects Phase 8 only).
+
+## Reminders
+
+- **Customer:** email 24 hours before (skipped if they booked within 24 hours).
+- **Owner:** at the chosen hour (default 6 PM Central), an email listing the next day's appointments; nothing is sent on empty days. Set or turn off in Admin > Settings.
+- **Google Calendar:** each booking event carries its own reminders: a phone alert 1 hour before and a Google email the day before.
+

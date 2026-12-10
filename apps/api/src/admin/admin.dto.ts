@@ -28,6 +28,11 @@ export class ListBookingsQuery {
   view?: 'upcoming' | 'past' | 'cancelled' | 'all';
 }
 
+export class CalendarQuery {
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])$/, { message: 'month must be YYYY-MM' })
+  month!: string;
+}
+
 export class AdminCancelDto {
   @IsBoolean()
   refund!: boolean;
@@ -212,4 +217,12 @@ export class SettingsDto {
 
   @Matches(TIME, { message: 'offHoursEnd must be HH:mm' })
   offHoursEnd!: string;
+
+  /** Hour (0–23, studio time) for tomorrow's schedule email; null = off. */
+  @IsOptional()
+  @ValidateIf((o: SettingsDto) => o.ownerDigestHour !== null)
+  @IsInt()
+  @Min(0)
+  @Max(23)
+  ownerDigestHour?: number | null;
 }

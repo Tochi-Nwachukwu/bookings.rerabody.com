@@ -276,6 +276,7 @@ export async function saveSettings(_: ActionState, form: FormData): Promise<Acti
     offHoursFeeCents: Math.round((Number.parseFloat(str(form, "offHoursFee")) || 0) * 100),
     offHoursStart: str(form, "offHoursStart"),
     offHoursEnd: str(form, "offHoursEnd"),
+    ownerDigestHour: str(form, "ownerDigestHour") === "off" ? null : int(form, "ownerDigestHour"),
   };
   return attempt(async () => {
     await adminApi("/settings", { method: "PUT", body: JSON.stringify(body) });

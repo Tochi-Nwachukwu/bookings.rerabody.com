@@ -19,6 +19,7 @@ import {
   AddOnDto,
   AdminCancelDto,
   BlockedTimeDto,
+  CalendarQuery,
   HoursDto,
   ListBookingsQuery,
   ListRequestsQuery,
@@ -49,6 +50,11 @@ export class AdminController {
   @Get('bookings')
   bookings(@Query() q: ListBookingsQuery) {
     return this.admin.listBookings(q.view);
+  }
+
+  @Get('calendar')
+  calendar(@Query() q: CalendarQuery) {
+    return this.admin.calendar(q.month);
   }
 
   @Get('bookings/:id')

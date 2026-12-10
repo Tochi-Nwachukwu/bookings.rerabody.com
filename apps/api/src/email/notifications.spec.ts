@@ -243,3 +243,121 @@ describe('NotificationsService', () => {
     expect(claimed.has('b1')).toBe(false);
   });
 });
+
+describe('NotificationsService.sendOwnerDigest', () => {
+  // Studio on New York time; 6 PM there on Jan 7 2030 is 23:00 UTC.
+  const SIX_PM = new Date('2030-01-07T23:00:00Z');
+
+  function makeDigest(
+    rows: FullBooking[],
+    opts: { hour?: number | null; failSend?: boolean } = {},
+  ) {
+    const state = { sentOn: null as string | null };
+    const sent: EmailMessage[] = [];
+    const email = {
+      send: jest.fn((m: EmailMessage) => {
+        if (opts.failSend) return Promise.reject(new Error('resend down'));
+        sent.push(m);
+        return Promise.resolve();
+      }),
+    };
+    const prisma = {
+      booking: { findMany: jest.fn().mockResolvedValue(rows) },
+      settings: {
+        updateMany: jest.fn(
+          ({ data }: { data: { ownerDigestSentOn: string } }) => {
+            if (state.sentOn === data.ownerDigestSentOn)
+              return Promise.resolve({ count: 0 });
+            state.sentOn = data.ownerDigestSentOn;
+            return Promise.resolve({ count: 1 });
+          },
+        ),
+        update: jest.fn(
+          ({ data }: { data: { ownerDigestSentOn: string | null } }) => {
+            state.sentOn = data.ownerDigestSentOn;
+            return Promise.resolve({});
+          },
+        ),
+      },
+    };
+    const settings = {
+      get: jest.fn(() =>
+        Promise.resolve({
+          timezone: TZ,
+          adminNotifyEmail: 'owner@rerabody.com',
+          ownerDigestHour: opts.hour === undefined ? 18 : opts.hour,
+          ownerDigestSentOn: state.sentOn,
+        }),
+      ),
+    };
+    const svc = new NotificationsService(
+      email as never,
+      new BookingEvents(),
+      settings as never,
+      prisma as never,
+    );
+    return { svc, sent, prisma, state };
+  }
+
+  it("emails tomorrow's schedule once, at or after the chosen hour", async () => {
+    const { svc, sent, prisma } = makeDigest([
+      booking({
+        notes: null,
+        serviceAddress: '12 Elm St, Forney',
+        customer: {
+          id: 'c1',
+          name: 'Ada Obi',
+          email: 'ada@example.com',
+          phone: '214-555-0100',
+          createdAt: new Date(),
+        },
+      }),
+    ]);
+    const fivePm = new Date(SIX_PM.getTime() - HOUR);
+    expect(await svc.sendOwnerDigest(fivePm)).toBeNull();
+    expect(await svc.sendOwnerDigest(SIX_PM)).toBe(1);
+    expect(
+      await svc.sendOwnerDigest(new Date(SIX_PM.getTime() + HOUR)),
+    ).toBeNull();
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0].to).toBe('owner@rerabody.com');
+    expect(sent[0].subject).toBe(
+      'Tomorrow: 1 appointment (Tuesday, January 8)',
+    );
+    expect(sent[0].text).toContain(
+      '9:00 AM: Ada Obi, Silk Press. At 12 Elm St, Forney. 214-555-0100',
+    );
+    expect(sent[0].text).toContain(
+      '/admin?view=calendar&month=2030-01&day=2030-01-08',
+    );
+    // Looked up tomorrow, midnight to midnight studio time.
+    expect(prisma.booking.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          status: 'CONFIRMED',
+          start: {
+            gte: new Date('2030-01-08T05:00:00Z'),
+            lt: new Date('2030-01-09T05:00:00Z'),
+          },
+        },
+      }),
+    );
+  });
+
+  it('sends nothing on a quiet day, and nothing when turned off', async () => {
+    const quiet = makeDigest([]);
+    expect(await quiet.svc.sendOwnerDigest(SIX_PM)).toBe(0);
+    expect(quiet.sent).toHaveLength(0);
+
+    const off = makeDigest([booking()], { hour: null });
+    expect(await off.svc.sendOwnerDigest(SIX_PM)).toBeNull();
+    expect(off.sent).toHaveLength(0);
+  });
+
+  it('releases the day so a failed email is retried', async () => {
+    const { svc, state } = makeDigest([booking()], { failSend: true });
+    await expect(svc.sendOwnerDigest(SIX_PM)).rejects.toThrow('resend down');
+    expect(state.sentOn).toBeNull();
+  });
+});

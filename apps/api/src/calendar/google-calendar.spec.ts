@@ -174,6 +174,13 @@ describe('GoogleCalendarService', () => {
       summary: 'Silk Press: Ada Obi',
       start: { dateTime: '2030-01-08T14:00:00.000Z' },
       end: { dateTime: '2030-01-08T16:00:00.000Z' },
+      reminders: {
+        useDefault: false,
+        overrides: [
+          { method: 'popup', minutes: 60 },
+          { method: 'email', minutes: 1440 },
+        ],
+      },
     });
     expect(prisma.booking.update).toHaveBeenCalledWith({
       where: { id: 'b1' },

@@ -271,3 +271,53 @@ export function consultationOwner(r: ConsultationInfo): Rendered {
     },
   });
 }
+
+/** "Friday, December 11" for a local "YYYY-MM-DD". */
+function formatLocalDate(date: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(y, m - 1, d)));
+}
+
+/** Evening email to the owner: tomorrow's appointments, in time order. */
+export function ownerDigest(
+  bookings: FullBooking[],
+  tz: string,
+  date: string,
+): Rendered {
+  const time = new Intl.DateTimeFormat('en-US', {
+    timeZone: tz,
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+  const n = bookings.length;
+  const day = formatLocalDate(date);
+  const rows: [string, string][] = bookings.map((b) => {
+    const parts = [
+      `${b.customer.name}, ${b.service.name}`,
+      ...b.addOns.map(
+        (a) => `+ ${a.name}${a.quantity > 1 ? ` × ${a.quantity}` : ''}`,
+      ),
+    ];
+    if (b.serviceAddress) parts.push(`At ${b.serviceAddress}`);
+    if (b.customer.phone) parts.push(b.customer.phone);
+    if (b.notes) parts.push(`Notes: ${b.notes}`);
+    return [time.format(b.start).replace(/\s/g, ' '), parts.join('. ')];
+  });
+  const month = date.slice(0, 7);
+  return render(
+    `Tomorrow: ${n} ${n === 1 ? 'appointment' : 'appointments'} (${day})`,
+    {
+      paragraphs: [`Here's your schedule for ${day}.`],
+      details: rows,
+      button: {
+        label: 'Open your calendar',
+        href: `${webUrl()}/admin?view=calendar&month=${month}&day=${date}`,
+      },
+    },
+  );
+}

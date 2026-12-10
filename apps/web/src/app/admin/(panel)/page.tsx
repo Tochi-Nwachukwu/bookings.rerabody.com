@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { StatusLabel } from "@/components/admin/StatusLabel";
-import { adminApi, AdminBooking } from "@/lib/admin-api";
+import { adminApi, AdminBooking, BlockedTime, GoogleStatus } from "@/lib/admin-api";
 import { formatPrice, formatShortDate, formatTime, salonDateOf, salonToday } from "@/lib/format";
+
+import { MonthCalendar } from "./MonthCalendar";
 
 export const dynamic = "force-dynamic";
 
@@ -9,16 +11,43 @@ const VIEWS = [
   { key: "upcoming", label: "Upcoming" },
   { key: "past", label: "Past" },
   { key: "cancelled", label: "Cancelled" },
+  { key: "calendar", label: "Calendar" },
 ] as const;
 type View = (typeof VIEWS)[number]["key"];
 
 export default async function BookingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string }>;
+  searchParams: Promise<{ view?: string; month?: string; day?: string }>;
 }) {
-  const { view: raw } = await searchParams;
+  const { view: raw, month: rawMonth, day: rawDay } = await searchParams;
   const view: View = VIEWS.some((v) => v.key === raw) ? (raw as View) : "upcoming";
+
+  if (view === "calendar") {
+    const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(rawMonth ?? "") ? rawMonth! : salonToday().slice(0, 7);
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(rawDay ?? "") ? rawDay! : null;
+    const [cal, google] = await Promise.all([
+      adminApi<{ bookings: AdminBooking[]; blocked: BlockedTime[] }>(`/calendar?month=${month}`),
+      adminApi<GoogleStatus>("/google"),
+    ]);
+    return (
+      <>
+        <h1 className="font-serif text-3xl">Bookings</h1>
+        <ViewTabs view={view} />
+        {!google.connected && (
+          <p className="mt-6 rounded-md border border-line bg-surface px-4 py-3 text-sm">
+            Want bookings on your phone too?{" "}
+            <Link href="/admin/settings#gcal" className="text-accent underline underline-offset-4">
+              Connect Google Calendar
+            </Link>{" "}
+            and every paid booking is added to it automatically.
+          </p>
+        )}
+        <MonthCalendar month={month} day={day} bookings={cal.bookings} blocked={cal.blocked} />
+      </>
+    );
+  }
+
   const bookings = await adminApi<AdminBooking[]>(`/bookings?view=${view}`);
 
   // Group by salon-local day.
@@ -32,20 +61,7 @@ export default async function BookingsPage({
   return (
     <>
       <h1 className="font-serif text-3xl">Bookings</h1>
-      <nav aria-label="Booking views" className="mt-6 flex gap-2">
-        {VIEWS.map((v) => (
-          <Link
-            key={v.key}
-            href={v.key === "upcoming" ? "/admin" : `/admin?view=${v.key}`}
-            aria-current={v.key === view ? "page" : undefined}
-            className={`rounded-full px-4 py-1.5 text-sm ${
-              v.key === view ? "bg-ink text-paper" : "border border-line text-muted hover:text-ink"
-            }`}
-          >
-            {v.label}
-          </Link>
-        ))}
-      </nav>
+      <ViewTabs view={view} />
 
       {bookings.length === 0 ? (
         <p className="mt-10 text-muted">
@@ -87,5 +103,24 @@ export default async function BookingsPage({
         </div>
       )}
     </>
+  );
+}
+
+function ViewTabs({ view }: { view: View }) {
+  return (
+    <nav aria-label="Booking views" className="mt-6 flex flex-wrap gap-2">
+      {VIEWS.map((v) => (
+        <Link
+          key={v.key}
+          href={v.key === "upcoming" ? "/admin" : `/admin?view=${v.key}`}
+          aria-current={v.key === view ? "page" : undefined}
+          className={`rounded-full px-4 py-1.5 text-sm ${
+            v.key === view ? "bg-ink text-paper" : "border border-line text-muted hover:text-ink"
+          }`}
+        >
+          {v.label}
+        </Link>
+      ))}
+    </nav>
   );
 }

@@ -10,6 +10,7 @@ import {
   BookingEvents,
   FullBooking,
 } from '../bookings/booking-events';
+import { localDateOf, localToUtc } from '../availability/timezone';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { EmailService } from './email.service';
@@ -39,6 +40,9 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
       this.timer = setInterval(() => {
         this.sendReminders().catch((e: Error) =>
           this.log.error(`Reminder run failed: ${e.message}`),
+        );
+        this.sendOwnerDigest().catch((e: Error) =>
+          this.log.error(`Owner schedule email failed: ${e.message}`),
         );
       }, REMINDER_CHECK_MS);
       this.timer.unref();
@@ -186,4 +190,73 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     }
     return sent;
   }
+
+  /**
+   * Once a day, at or after the owner's chosen hour (studio time): email the
+   * owner tomorrow's appointments. Nothing is sent when tomorrow is empty.
+   * The day is claimed first, so it's sent at most once even with several
+   * API instances; a failed send releases the claim to retry next run.
+   * Returns the number of appointments emailed, or null if nothing was due.
+   */
+  async sendOwnerDigest(now = new Date()): Promise<number | null> {
+    const s = await this.settings.get();
+    if (s.ownerDigestHour === null) return null;
+    const owner = await this.ownerEmail();
+    if (!owner) return null;
+
+    const today = localDateOf(now, s.timezone);
+    const hour = Number(
+      new Intl.DateTimeFormat('en-US', {
+        timeZone: s.timezone,
+        hour: 'numeric',
+        hourCycle: 'h23',
+      }).format(now),
+    );
+    if (hour < s.ownerDigestHour || s.ownerDigestSentOn === today) return null;
+
+    const { count } = await this.prisma.settings.updateMany({
+      where: {
+        id: 1,
+        OR: [
+          { ownerDigestSentOn: null },
+          { ownerDigestSentOn: { not: today } },
+        ],
+      },
+      data: { ownerDigestSentOn: today },
+    });
+    if (!count) return null;
+
+    const tomorrow = addDays(today, 1);
+    const bookings = await this.prisma.booking.findMany({
+      where: {
+        status: BookingStatus.CONFIRMED,
+        start: {
+          gte: localToUtc(tomorrow, '00:00', s.timezone),
+          lt: localToUtc(addDays(tomorrow, 1), '00:00', s.timezone),
+        },
+      },
+      include: bookingInclude,
+      orderBy: { start: 'asc' },
+    });
+    if (!bookings.length) return 0;
+
+    try {
+      await this.email.send({
+        to: owner,
+        ...t.ownerDigest(bookings, s.timezone, tomorrow),
+      });
+      return bookings.length;
+    } catch (e) {
+      await this.prisma.settings.update({
+        where: { id: 1 },
+        data: { ownerDigestSentOn: s.ownerDigestSentOn },
+      });
+      throw e;
+    }
+  }
+}
+
+function addDays(date: string, days: number): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }

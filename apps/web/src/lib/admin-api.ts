@@ -102,6 +102,7 @@ export interface AdminSettings {
   offHoursFeeCents: number;
   offHoursStart: string;
   offHoursEnd: string;
+  ownerDigestHour: number | null;
 }
 
 export interface GoogleStatus {

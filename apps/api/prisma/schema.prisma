@@ -199,4 +199,8 @@ model Settings {
   offHoursFeeCents    Int    @default(3000)
   offHoursStart       String @default("07:00")
   offHoursEnd         String @default("19:00")
+  /// Local hour (0–23) to email the owner tomorrow's schedule. Null = off.
+  ownerDigestHour     Int?   @default(18)
+  /// Local date ("YYYY-MM-DD") the schedule email was last sent on.
+  ownerDigestSentOn   String?
 }

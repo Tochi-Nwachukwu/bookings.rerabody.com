@@ -108,6 +108,34 @@ export class AdminService {
     });
   }
 
+  /**
+   * One month for the calendar view: paid and completed bookings plus time
+   * off, for the studio-local month (with a day of padding for the grid edges).
+   */
+  async calendar(month: string) {
+    const { timezone } = await this.settings.get();
+    const [y, m] = month.split('-').map(Number);
+    const first = `${month}-01`;
+    const next = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
+    const from = localToUtc(first, '00:00', timezone);
+    const to = localToUtc(next, '00:00', timezone);
+    const [bookings, blocked] = await Promise.all([
+      this.prisma.booking.findMany({
+        where: {
+          status: { in: [BookingStatus.CONFIRMED, BookingStatus.COMPLETED] },
+          start: { gte: from, lt: to },
+        },
+        include: bookingInclude,
+        orderBy: { start: 'asc' },
+      }),
+      this.prisma.blockedTime.findMany({
+        where: { start: { lt: to }, end: { gt: from } },
+        orderBy: { start: 'asc' },
+      }),
+    ]);
+    return { month, timezone, bookings, blocked };
+  }
+
   async getBooking(id: string) {
     const [b, s] = await Promise.all([
       this.prisma.booking.findUnique({
