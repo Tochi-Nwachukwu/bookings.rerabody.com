@@ -17,6 +17,9 @@ function booking(overrides: Partial<FullBooking> = {}): FullBooking {
     status: 'CONFIRMED',
     holdExpiresAt: null,
     priceCents: 9500,
+    servicePriceCents: 9500,
+    offHoursFeeCents: 0,
+    serviceAddress: null,
     stripeSessionId: 'cs_1',
     stripePaymentIntentId: 'pi_1',
     refundedCents: 0,
@@ -36,6 +39,9 @@ function booking(overrides: Partial<FullBooking> = {}): FullBooking {
       priceCents: 9500,
       active: true,
       sortOrder: 0,
+      category: null,
+      bookingMode: 'BOOK',
+      photoVersion: null,
       createdAt: new Date(),
       updatedAt: new Date(),
     },
@@ -46,6 +52,7 @@ function booking(overrides: Partial<FullBooking> = {}): FullBooking {
       phone: null,
       createdAt: new Date(),
     },
+    addOns: [],
     ...overrides,
   };
 }
@@ -61,9 +68,33 @@ describe('templates', () => {
     expect(m.text).toContain("Hi Bee, you're booked.");
     expect(m.text).not.toMatch(/&#\d+;/);
     expect(m.subject).toBe(
-      'Booked: Silk Press, Tuesday, January 8 at 9:00 AM (Atlanta time)',
+      'Booked: Silk Press, Tuesday, January 8 at 9:00 AM (EST)',
     );
     expect(m.text).toContain('/manage/tok');
+  });
+
+  it('lists add-ons, the early/late fee and the address', () => {
+    const b = booking({
+      priceCents: 21500,
+      offHoursFeeCents: 3000,
+      serviceAddress: '12 Elm St, Forney, TX',
+      addOns: [
+        {
+          id: 'x',
+          bookingId: 'b1',
+          addOnId: 'a1',
+          name: 'Gele tying',
+          unitPriceCents: 3000,
+          quantity: 2,
+        },
+      ],
+    });
+    const m = t.confirmation(b, TZ, 48);
+    expect(m.text).toContain('Add-on: Gele tying × 2: $60');
+    expect(m.text).toContain('Early/late fee: $30');
+    expect(m.text).toContain('Address: 12 Elm St, Forney, TX');
+    expect(m.text).toContain('Paid: $215');
+    expect(t.ownerNotice('booked', b, TZ).text).toContain('Gele tying × 2');
   });
 
   it('owner notice escapes notes and flags failed refunds', () => {
@@ -77,23 +108,39 @@ describe('templates', () => {
   });
 
   it('cancellation states the refund outcome', () => {
-    const refunded = t.cancellation(booking(), TZ, {
-      by: 'customer',
-      refundedCents: 9500,
-      refundFailed: false,
-    });
+    const refunded = t.cancellation(
+      booking(),
+      TZ,
+      {
+        by: 'customer',
+        refundedCents: 9500,
+        refundFailed: false,
+      },
+      48,
+    );
     expect(refunded.text).toContain('$95 has been refunded');
-    const late = t.cancellation(booking(), TZ, {
-      by: 'customer',
-      refundedCents: 0,
-      refundFailed: false,
-    });
+    const late = t.cancellation(
+      booking(),
+      TZ,
+      {
+        by: 'customer',
+        refundedCents: 0,
+        refundFailed: false,
+      },
+      48,
+    );
+    expect(late.text).toContain('less than 48 hours');
     expect(late.text).toContain('not refunded');
-    const bySalon = t.cancellation(booking(), TZ, {
-      by: 'salon',
-      refundedCents: 9500,
-      refundFailed: false,
-    });
+    const bySalon = t.cancellation(
+      booking(),
+      TZ,
+      {
+        by: 'salon',
+        refundedCents: 9500,
+        refundFailed: false,
+      },
+      48,
+    );
     expect(bySalon.text).toContain('Rera Beauty has had to cancel');
   });
 });

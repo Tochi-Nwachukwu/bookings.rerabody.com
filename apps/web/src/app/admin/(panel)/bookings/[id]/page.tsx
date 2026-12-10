@@ -22,6 +22,31 @@ export default async function BookingPage({ params }: { params: Promise<{ id: st
     ["Status", <StatusLabel key="s" status={b.status} />],
     ["When", formatAppointment(b.start)],
     ["Service", `${b.service.name}, ${formatDuration(b.service.durationMin)}`],
+    ...b.addOns.map(
+      (a): [string, React.ReactNode] => [
+        "Add-on",
+        `${a.name}${a.quantity > 1 ? ` × ${a.quantity}` : ""}, ${formatPrice(a.unitPriceCents * a.quantity)}`,
+      ],
+    ),
+    ...(b.offHoursFeeCents > 0
+      ? [["Early/late fee", formatPrice(b.offHoursFeeCents)] as [string, React.ReactNode]]
+      : []),
+    ...(b.serviceAddress
+      ? [
+          [
+            "Address",
+            <a
+              key="addr"
+              href={`https://maps.google.com/?q=${encodeURIComponent(b.serviceAddress)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-accent underline underline-offset-4"
+            >
+              {b.serviceAddress}
+            </a>,
+          ] as [string, React.ReactNode],
+        ]
+      : []),
     [
       "Paid",
       `${formatPrice(b.priceCents)}${b.refundedCents ? `, ${formatPrice(b.refundedCents)} refunded` : ""}`,

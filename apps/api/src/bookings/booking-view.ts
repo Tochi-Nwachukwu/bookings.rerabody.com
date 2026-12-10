@@ -14,5 +14,12 @@ export function publicBooking(b: FullBooking, timezone: string) {
     priceCents: b.priceCents,
     refundedCents: b.refundedCents,
     manageToken: b.manageToken,
+    addOns: b.addOns.map((a) => ({
+      name: a.name,
+      quantity: a.quantity,
+      amountCents: a.unitPriceCents * a.quantity,
+    })),
+    offHoursFeeCents: b.offHoursFeeCents,
+    serviceAddress: b.serviceAddress,
   };
 }

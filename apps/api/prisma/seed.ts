@@ -1,99 +1,148 @@
-import { PrismaClient } from '@prisma/client';
+import { BookingMode, PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
 /**
- * Starter menu: typical Atlanta salon services and prices.
- * Edit, hide or add services any time in Admin > Services.
+ * Starter menu from Rera Beauty's price list (fadeerosbeauty.com/makeup-prices).
+ * Lengths are estimates. Edit, hide, add photos or add services any time in
+ * Admin > Services.
  */
-const SERVICES = [
+const SERVICES: {
+  name: string;
+  category: string;
+  description: string;
+  durationMin: number;
+  bufferMin: number;
+  priceCents: number;
+  bookingMode?: BookingMode;
+}[] = [
   {
-    name: 'Silk Press',
-    description: 'Wash, deep condition, blow-out and silk press. Trim not included.',
-    durationMin: 120,
-    bufferMin: 15,
-    priceCents: 9500,
-  },
-  {
-    name: 'Wash & Style',
-    description: 'Shampoo, condition and a blow-out, wrap or roller set.',
+    name: 'Soft Glam Makeup',
+    category: 'Makeup',
+    description:
+      'Skin prep and a full makeup application for date nights, birthdays, outings and events.',
     durationMin: 75,
     bufferMin: 15,
-    priceCents: 6500,
+    priceCents: 12000,
   },
   {
-    name: 'Deep Conditioning Treatment',
-    description: 'Steam treatment for moisture and strength.',
-    durationMin: 45,
-    bufferMin: 10,
-    priceCents: 4500,
+    name: 'Prom Makeup',
+    category: 'Makeup',
+    description: 'A long-wearing, photo-ready look for prom night.',
+    durationMin: 75,
+    bufferMin: 15,
+    priceCents: 12000,
   },
   {
-    name: 'Trim',
-    description: 'Light trim to remove split ends.',
-    durationMin: 30,
-    bufferMin: 10,
-    priceCents: 3500,
-  },
-  {
-    name: 'Knotless Braids, Medium',
-    description: 'Mid-back length. Braiding hair included.',
-    durationMin: 300,
-    bufferMin: 30,
-    priceCents: 25000,
-  },
-  {
-    name: 'Knotless Braids, Small',
-    description: 'Mid-back length. Braiding hair included.',
-    durationMin: 420,
-    bufferMin: 30,
-    priceCents: 32000,
-  },
-  {
-    name: 'Feed-in Cornrows',
-    description: 'Up to 6 straight-back braids. Braiding hair included.',
+    name: 'Bridal Trial',
+    category: 'Makeup',
+    description:
+      'Try your wedding-day look in the studio ahead of the big day, so it is exactly right.',
     durationMin: 90,
     bufferMin: 15,
-    priceCents: 8500,
+    priceCents: 12000,
   },
   {
-    name: 'Loc Retwist & Style',
-    description: 'Wash, retwist and a simple style.',
-    durationMin: 120,
-    bufferMin: 15,
-    priceCents: 11000,
-  },
-  {
-    name: 'Starter Locs',
-    description: 'Comb coils or two-strand twists to start your locs.',
-    durationMin: 150,
+    name: 'Photoshoot Makeup',
+    category: 'Photoshoot',
+    description:
+      'Camera-ready makeup for engagement, maternity, birthday, fashion and media shoots. Price is per person.',
+    durationMin: 90,
     bufferMin: 15,
     priceCents: 15000,
   },
   {
-    name: 'Sew-in with Leave-out',
-    description: 'Braid down, sew-in and blend. Bundles not included.',
-    durationMin: 180,
+    name: 'Gele Tying',
+    category: 'Gele',
+    description: 'Expertly tied gele for your event. Price is per tie.',
+    durationMin: 20,
+    bufferMin: 10,
+    priceCents: 3000,
+  },
+  {
+    name: 'Bridal & Celebrant Gele',
+    category: 'Gele',
+    description: 'A statement gele for the bride or celebrant.',
+    durationMin: 45,
+    bufferMin: 15,
+    priceCents: 7500,
+  },
+  {
+    name: 'Bridal Makeup',
+    category: 'Bridal',
+    description:
+      'Wedding-day makeup with skincare prep, a mini neck and shoulder massage and a touch-up kit. Send a request and Fade will call you to plan your look and give a custom quote.',
+    durationMin: 120,
     bufferMin: 15,
     priceCents: 20000,
+    bookingMode: BookingMode.CONSULT,
   },
   {
-    name: 'Frontal Wig Install',
-    description: 'Customize, install and style. Wig not included.',
-    durationMin: 150,
+    name: 'Traditional Wedding Makeup',
+    category: 'Bridal',
+    description:
+      'Makeup for your traditional wedding day, styled to complement your attire and gele. Send a request for a custom quote.',
+    durationMin: 120,
     bufferMin: 15,
-    priceCents: 18000,
+    priceCents: 20000,
+    bookingMode: BookingMode.CONSULT,
   },
   {
-    name: "Kids' Braids (ages 4–12)",
-    description: 'Natural-hair braids or twists with beads.',
-    durationMin: 150,
-    bufferMin: 15,
-    priceCents: 9000,
+    name: 'Bridal Party & Guest Gele',
+    category: 'Bridal',
+    description:
+      'Gele for bridal parties and guests: minimum 10 people, up to 4 hours. Price is per tie. Travel starts at $100, plus $50 per hour after 4 hours.',
+    durationMin: 240,
+    bufferMin: 30,
+    priceCents: 3000,
+    bookingMode: BookingMode.CONSULT,
   },
 ];
 
-/** Monday to Saturday, 9am to 7pm (Atlanta time). 0 = Sunday. */
+const ADD_ONS = [
+  {
+    name: 'Gele tying',
+    description: 'Have your gele tied to finish your look.',
+    priceCents: 3000,
+    maxQuantity: 1,
+    needsAddress: false,
+    // Offered with these services only.
+    forServices: [
+      'Soft Glam Makeup',
+      'Prom Makeup',
+      'Bridal Trial',
+      'Photoshoot Makeup',
+    ],
+  },
+  {
+    name: 'Travel to your location',
+    description:
+      'Fade comes to you within Dallas–Fort Worth. Travel further out is quoted separately.',
+    priceCents: 10000,
+    maxQuantity: 1,
+    needsAddress: true,
+    forServices: null,
+  },
+];
+
+/** Hair-salon placeholders from the first draft; removed if never booked. */
+const OLD_PLACEHOLDERS = [
+  'Sample Service',
+  'Silk Press',
+  'Wash & Style',
+  'Deep Conditioning Treatment',
+  'Trim',
+  'Knotless Braids, Medium',
+  'Knotless Braids, Small',
+  'Feed-in Cornrows',
+  'Loc Retwist & Style',
+  'Starter Locs',
+  'Sew-in with Leave-out',
+  'Frontal Wig Install',
+  "Kids' Braids (ages 4–12)",
+];
+
+/** Monday to Saturday, 9am to 7pm (Central time). 0 = Sunday. */
 const HOURS = [1, 2, 3, 4, 5, 6].map((weekday) => ({
   weekday,
   openTime: '09:00',
@@ -101,7 +150,13 @@ const HOURS = [1, 2, 3, 4, 5, 6].map((weekday) => ({
 }));
 
 async function main() {
-  await prisma.settings.upsert({ where: { id: 1 }, update: {}, create: { id: 1 } });
+  // Rera Beauty asks for 48 hours' notice to cancel. Only applied when the
+  // settings row is first created, so changes made in Admin are kept.
+  await prisma.settings.upsert({
+    where: { id: 1 },
+    update: {},
+    create: { id: 1, refundCutoffHours: 48 },
+  });
 
   // Hours: only set when none exist, so changes made in Admin are kept.
   if ((await prisma.businessHours.count()) === 0) {
@@ -109,10 +164,10 @@ async function main() {
     console.log('Opening hours set: Mon–Sat 9:00–19:00');
   }
 
-  // Remove the old placeholder if nobody booked it.
-  await prisma.service.deleteMany({
-    where: { name: 'Sample Service', bookings: { none: {} } },
+  const removed = await prisma.service.deleteMany({
+    where: { name: { in: OLD_PLACEHOLDERS }, bookings: { none: {} } },
   });
+  if (removed.count) console.log(`Removed ${removed.count} placeholder services`);
 
   // Add any menu items that don't exist yet (matched by name).
   for (const [i, s] of SERVICES.entries()) {
@@ -121,6 +176,26 @@ async function main() {
       await prisma.service.create({ data: { ...s, sortOrder: i * 10 } });
       console.log(`Added service: ${s.name}`);
     }
+  }
+
+  for (const [i, { forServices, ...a }] of ADD_ONS.entries()) {
+    const existing = await prisma.addOn.findFirst({ where: { name: a.name } });
+    if (existing) continue;
+    const linked = forServices
+      ? await prisma.service.findMany({
+          where: { name: { in: forServices } },
+          select: { id: true },
+        })
+      : [];
+    await prisma.addOn.create({
+      data: {
+        ...a,
+        sortOrder: i * 10,
+        allServices: forServices === null,
+        services: { connect: linked },
+      },
+    });
+    console.log(`Added add-on: ${a.name}`);
   }
 }
 

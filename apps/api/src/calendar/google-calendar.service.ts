@@ -157,6 +157,10 @@ export class GoogleCalendarService implements OnModuleInit {
       `${b.customer.name}`,
       b.customer.email,
       b.customer.phone,
+      ...b.addOns.map(
+        (a) => `Add-on: ${a.name}${a.quantity > 1 ? ` × ${a.quantity}` : ''}`,
+      ),
+      b.serviceAddress ? `Address: ${b.serviceAddress}` : null,
       b.notes ? `Notes: ${b.notes}` : null,
       `Paid online. ${describeWhen(b.start, timezone)}.`,
       `${webUrl()}/admin/bookings/${b.id}`,
@@ -167,6 +171,7 @@ export class GoogleCalendarService implements OnModuleInit {
         method: 'POST',
         body: JSON.stringify({
           summary: `${b.service.name}: ${b.customer.name}`,
+          location: b.serviceAddress ?? undefined,
           description: lines.join('\n'),
           start: { dateTime: b.start.toISOString(), timeZone: timezone },
           end: {

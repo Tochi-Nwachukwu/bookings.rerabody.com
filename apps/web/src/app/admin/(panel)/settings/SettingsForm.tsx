@@ -35,14 +35,41 @@ export function SettingsForm({ settings: s }: { settings: AdminSettings }) {
         <Field label="Hold a time while paying (minutes)" hint="At least 30, Stripe's minimum.">
           <input name="holdMinutes" type="number" min={30} max={120} required defaultValue={s.holdMinutes} className={narrow} />
         </Field>
-        <Field label="Free cancellation until (hours before)" hint="Also shown on your policy page, which says 24 hours. Update the policy wording if you change this.">
+        <Field label="Free cancellation until (hours before)" hint="Shown on the booking pages, policy page and emails.">
           <input name="refundCutoffHours" type="number" min={0} max={168} required defaultValue={s.refundCutoffHours} className={narrow} />
         </Field>
       </fieldset>
 
       <fieldset className="space-y-5 border-t border-line pt-6">
+        <legend className="font-serif text-xl">Early and late appointments</legend>
+        <p className="text-sm text-muted">
+          Appointments outside these hours get an extra fee per started hour, added automatically
+          at checkout. Set the fee to 0 to turn it off. Customers can only book these times if your
+          opening hours include them.
+        </p>
+        <div className="flex flex-wrap gap-5">
+          <Field label="Standard hours from">
+            <input name="offHoursStart" type="time" required defaultValue={s.offHoursStart} className={narrow} />
+          </Field>
+          <Field label="to">
+            <input name="offHoursEnd" type="time" required defaultValue={s.offHoursEnd} className={narrow} />
+          </Field>
+          <Field label="Fee per hour (USD)">
+            <input
+              name="offHoursFee"
+              inputMode="decimal"
+              pattern="\d+(\.\d{1,2})?"
+              required
+              defaultValue={(s.offHoursFeeCents / 100).toFixed(s.offHoursFeeCents % 100 ? 2 : 0)}
+              className={narrow}
+            />
+          </Field>
+        </div>
+      </fieldset>
+
+      <fieldset className="space-y-5 border-t border-line pt-6">
         <legend className="font-serif text-xl">Notifications</legend>
-        <Field label="Send booking notices to" hint="New bookings and cancellations. Leave empty to use the address set on the server.">
+        <Field label="Send booking notices to" hint="New bookings, cancellations and consultation requests. Leave empty to use the address set on the server.">
           <input name="adminNotifyEmail" type="email" defaultValue={s.adminNotifyEmail ?? ""} className={inputClass} />
         </Field>
       </fieldset>

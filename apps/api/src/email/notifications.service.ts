@@ -117,7 +117,7 @@ export class NotificationsService implements OnModuleInit, OnModuleDestroy {
     await this.sendAll(
       {
         to: b.customer.email,
-        ...t.cancellation(b, s.timezone, info),
+        ...t.cancellation(b, s.timezone, info, s.refundCutoffHours),
         replyTo: owner ?? undefined,
       },
       owner

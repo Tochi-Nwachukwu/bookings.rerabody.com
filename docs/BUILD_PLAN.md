@@ -1,7 +1,8 @@
 # Rera Beauty Bookings — Build Plan
 
-Site: **bookings.rerabody.com**. One stylist, full payment upfront (USD, Stripe),
-refund if cancelled 24h+ before, all times in America/New_York.
+Site: **bookings.rerabody.com**, linked from the main site fadeerosbeauty.com.
+One makeup artist, full payment upfront (USD, Stripe), refund if cancelled 48h+
+before (adjustable), all times in America/Chicago.
 
 Stack: Next.js web (`apps/web`), NestJS API (`apps/api`), Postgres via Prisma
 (Neon), Stripe Checkout, Resend email, Google Calendar.
@@ -14,9 +15,10 @@ Stack: Next.js web (`apps/web`), NestJS API (`apps/api`), Postgres via Prisma
 
 | Route | Page | What it does |
 |---|---|---|
-| `/` | Services | List of active services: name, description, duration, price. "Book" button on each. |
+| `/` | Services | Service cards with photo, price, duration, description; filter by category. "Book" or "Request a consultation" on each. |
+| `/consult/[serviceId]` | Consultation request | For bridal and other custom services: contact details, event date, party size, message. Emails Fade and the customer. |
 | `/book/[serviceId]` | Pick a time | Calendar of the next 60 days; pick a date, see open slots, pick one. |
-| `/book/[serviceId]/details` | Your details | Name, email, phone, notes. Submitting holds the slot for 15 min and redirects to Stripe. |
+| `/book/[serviceId]/details` | Your details | Add-ons (e.g. gele, travel with address), name, email, phone, notes, live total including any early/late fee. Submitting holds the slot and redirects to Stripe. |
 | *(Stripe Checkout)* | Payment | Hosted by Stripe. |
 | `/booking/success` | Confirmed | Shown after payment. Booking summary, "add to calendar" link. |
 | `/booking/cancelled` | Payment cancelled | Customer left Stripe. Slot released, link to try again. |
@@ -30,9 +32,11 @@ Stack: Next.js web (`apps/web`), NestJS API (`apps/api`), Postgres via Prisma
 | `/admin/login` | Login | Email and password. |
 | `/admin` | Upcoming | Today and upcoming bookings, filter by status. |
 | `/admin/bookings/[id]` | Booking detail | Customer info, payment, cancel/refund, mark completed. |
-| `/admin/services` | Services | Add, edit, hide, reorder services. |
+| `/admin/requests` | Requests | Consultation requests; mark New / Contacted / Booked / Closed. |
+| `/admin/services` | Services | Add, edit, hide, reorder services; category, booking mode (online or consultation), photo upload. |
+| `/admin/add-ons` | Add-ons | Extras offered at checkout, for all or selected services. |
 | `/admin/hours` | Hours & time off | Weekly opening hours, blocked dates/times. |
-| `/admin/settings` | Settings | Notice period, booking window, hold time, notification email, connect Google Calendar. |
+| `/admin/settings` | Settings | Notice period, booking window, hold time, cancellation window, early/late fee and standard hours, notification email, connect Google Calendar. |
 
 ### API endpoints (`apps/api`)
 
@@ -40,7 +44,11 @@ Public:
 - `GET /services`
 - `GET /availability?serviceId=&date=YYYY-MM-DD` → open slot times
 - `GET /availability/days?serviceId=&month=YYYY-MM` → which days have any slots
-- `POST /bookings` → creates PENDING hold, returns Stripe Checkout URL
+- `GET /services/:id/photo` → service photo (WebP, resized on upload)
+- `GET /policy` → cancellation window, hold time, early/late fee
+- `GET /bookings/quote?serviceId=&start=` → service price plus early/late fee
+- `POST /bookings` → prices service + add-ons + fee on the server, creates PENDING hold, returns Stripe Checkout URL
+- `POST /consultations` → saves a consultation request and emails both sides
 - `GET /bookings/by-session/:sessionId` → success page data
 - `GET /manage/:token`, `POST /manage/:token/cancel`
 - `POST /stripe/webhook`

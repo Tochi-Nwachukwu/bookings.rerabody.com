@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { BookingStatus, Prisma } from '@prisma/client';
+import { BookingStatus, Prisma, RequestStatus } from '@prisma/client';
 import { isRealDate } from '../availability/availability.service';
 import { localToUtc } from '../availability/timezone';
 import { bookingInclude } from '../bookings/booking-events';
@@ -11,11 +11,21 @@ import { cancelPolicy, LifecycleService } from '../bookings/lifecycle.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import {
+  AddOnDto,
   BlockedTimeDto,
   HoursWindowDto,
   ServiceDto,
   SettingsDto,
 } from './admin.dto';
+import { processPhoto } from './photo';
+
+const serviceData = (dto: ServiceDto) => ({
+  ...dto,
+  description: dto.description || null,
+  category: dto.category?.trim() || null,
+});
+
+const addOnInclude = { services: { select: { id: true, name: true } } };
 
 const DAY = 24 * 60 * 60_000;
 
@@ -135,16 +145,117 @@ export class AdminService {
   }
 
   createService(dto: ServiceDto) {
-    return this.prisma.service.create({
-      data: { ...dto, description: dto.description || null },
-    });
+    return this.prisma.service.create({ data: serviceData(dto) });
   }
 
   async updateService(id: string, dto: ServiceDto) {
     await this.getService(id);
     return this.prisma.service.update({
       where: { id },
-      data: { ...dto, description: dto.description || null },
+      data: serviceData(dto),
+    });
+  }
+
+  async setServicePhoto(id: string, upload: Buffer) {
+    const service = await this.getService(id);
+    const photo = await processPhoto(upload);
+    await this.prisma.$transaction([
+      this.prisma.servicePhoto.upsert({
+        where: { serviceId: id },
+        create: { serviceId: id, ...photo },
+        update: photo,
+      }),
+      this.prisma.service.update({
+        where: { id },
+        data: { photoVersion: (service.photoVersion ?? 0) + 1 },
+      }),
+    ]);
+    return this.getService(id);
+  }
+
+  async removeServicePhoto(id: string) {
+    await this.getService(id);
+    await this.prisma.$transaction([
+      this.prisma.servicePhoto.deleteMany({ where: { serviceId: id } }),
+      this.prisma.service.update({
+        where: { id },
+        data: { photoVersion: null },
+      }),
+    ]);
+    return this.getService(id);
+  }
+
+  // ---- Add-ons ----
+
+  listAddOns() {
+    return this.prisma.addOn.findMany({
+      include: addOnInclude,
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    });
+  }
+
+  async getAddOn(id: string) {
+    const a = await this.prisma.addOn.findUnique({
+      where: { id },
+      include: addOnInclude,
+    });
+    if (!a) throw new NotFoundException('Add-on not found');
+    return a;
+  }
+
+  private addOnData({ serviceIds, ...dto }: AddOnDto) {
+    return {
+      ...dto,
+      description: dto.description?.trim() || null,
+      services: {
+        set: dto.allServices ? [] : serviceIds.map((id) => ({ id })),
+      },
+    };
+  }
+
+  async createAddOn(dto: AddOnDto) {
+    const { services, ...data } = this.addOnData(dto);
+    return this.prisma.addOn.create({
+      data: { ...data, services: { connect: services.set } },
+      include: addOnInclude,
+    });
+  }
+
+  async updateAddOn(id: string, dto: AddOnDto) {
+    await this.getAddOn(id);
+    return this.prisma.addOn.update({
+      where: { id },
+      data: this.addOnData(dto),
+      include: addOnInclude,
+    });
+  }
+
+  // ---- Consultation requests ----
+
+  listRequests(view: 'open' | 'all' = 'open') {
+    return this.prisma.consultationRequest.findMany({
+      where:
+        view === 'open'
+          ? { status: { in: [RequestStatus.NEW, RequestStatus.CONTACTED] } }
+          : {},
+      orderBy: { createdAt: 'desc' },
+      take: 300,
+    });
+  }
+
+  async getRequest(id: string) {
+    const r = await this.prisma.consultationRequest.findUnique({
+      where: { id },
+    });
+    if (!r) throw new NotFoundException('Request not found');
+    return r;
+  }
+
+  async setRequestStatus(id: string, status: RequestStatus) {
+    await this.getRequest(id);
+    return this.prisma.consultationRequest.update({
+      where: { id },
+      data: { status },
     });
   }
 
@@ -206,6 +317,11 @@ export class AdminService {
   }
 
   updateSettings(dto: SettingsDto) {
+    if (dto.offHoursStart >= dto.offHoursEnd) {
+      throw new BadRequestException(
+        'Standard hours must start before they end',
+      );
+    }
     return this.prisma.settings.upsert({
       where: { id: 1 },
       update: {

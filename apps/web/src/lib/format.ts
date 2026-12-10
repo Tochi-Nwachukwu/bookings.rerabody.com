@@ -15,6 +15,16 @@ export function formatDuration(min: number): string {
   return m ? `${h} hr ${m} min` : `${h} hr`;
 }
 
+/** "7:00 AM" for a local "HH:mm". */
+export function formatClock(hhmm: string): string {
+  const [h, m] = hhmm.split(":").map(Number);
+  return new Intl.DateTimeFormat("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(2000, 0, 1, h, m)));
+}
+
 /** "Tuesday, December 8" for a local "YYYY-MM-DD". */
 export function formatDate(date: string): string {
   const [y, m, d] = date.split("-").map(Number);

@@ -6,24 +6,53 @@ import { Field, FormMessage, inputClass, SubmitButton } from "@/components/admin
 import type { AdminService } from "@/lib/admin-api";
 import { saveService } from "../../actions";
 
-export function ServiceForm({ service }: { service?: AdminService }) {
+export function ServiceForm({
+  service,
+  categories,
+}: {
+  service?: AdminService;
+  /** Existing categories, suggested while typing. */
+  categories: string[];
+}) {
   const [state, action] = useActionState(saveService.bind(null, service?.id ?? null), {});
   return (
     <form action={action} className="mt-8 max-w-xl space-y-5">
       <Field label="Name">
         <input name="name" required maxLength={100} defaultValue={service?.name} className={inputClass} />
       </Field>
+      <div className="grid gap-5 sm:grid-cols-2">
+        <Field label="Category" hint="Customers can filter by category, e.g. Makeup, Gele, Bridal.">
+          <input
+            name="category"
+            list="service-categories"
+            maxLength={50}
+            defaultValue={service?.category ?? ""}
+            className={inputClass}
+          />
+          <datalist id="service-categories">
+            {categories.map((c) => (
+              <option key={c} value={c} />
+            ))}
+          </datalist>
+        </Field>
+        <Field label="How customers book">
+          <select name="bookingMode" defaultValue={service?.bookingMode ?? "BOOK"} className={inputClass}>
+            <option value="BOOK">Pick a time and pay online</option>
+            <option value="CONSULT">Send a consultation request</option>
+          </select>
+        </Field>
+      </div>
       <Field label="Description" hint="Optional. Shown under the name on the booking page.">
         <textarea
           name="description"
-          rows={2}
           maxLength={500}
+          rows={3}
           defaultValue={service?.description ?? ""}
           className={inputClass}
         />
       </Field>
       <div className="grid gap-5 sm:grid-cols-3">
-        <Field label="Price (USD)">
+        <Field label="Price (USD)" hint="For consultations, the “from” price.">
           <input
             name="price"
             inputMode="decimal"

@@ -5,6 +5,7 @@ import { AppController } from './app.controller';
 import { AvailabilityModule } from './availability/availability.module';
 import { BookingsModule } from './bookings/bookings.module';
 import { CalendarModule } from './calendar/calendar.module';
+import { ConsultationsModule } from './consultations/consultations.module';
 import { EmailModule } from './email/email.module';
 import { PaymentsModule } from './payments/payments.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -23,6 +24,7 @@ import { SettingsModule } from './settings/settings.module';
     EmailModule,
     AdminModule,
     CalendarModule,
+    ConsultationsModule,
   ],
   controllers: [AppController],
 })

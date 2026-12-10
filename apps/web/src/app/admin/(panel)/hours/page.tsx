@@ -35,7 +35,7 @@ export default async function HoursPage() {
           Opening hours
         </h1>
         <p className="mt-2 max-w-prose text-muted">
-          Customers can book appointments that finish by closing time. Atlanta time.
+          Customers can book appointments that finish by closing time. Central time.
         </p>
         <HoursForm hours={hours} />
       </section>

@@ -43,8 +43,8 @@ export function BookingActions({ booking: b }: { booking: AdminBookingDetail }) 
               Refund {formatPrice(refundable)} to their card
               <span className="block text-sm text-muted">
                 {b.refundable
-                  ? "They're outside the 24-hour window, so they'd get this if they cancelled themselves."
-                  : "They're inside the 24-hour window. Policy says you must refund if you cancel."}
+                  ? "They're outside the free-cancellation window, so they'd get this if they cancelled themselves."
+                  : "They're inside the free-cancellation window. Policy says you must refund if you cancel."}
               </span>
             </span>
           </label>

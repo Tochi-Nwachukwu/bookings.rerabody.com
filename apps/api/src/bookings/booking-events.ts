@@ -1,7 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
-export const bookingInclude = { service: true, customer: true } as const;
+export const bookingInclude = {
+  service: true,
+  customer: true,
+  addOns: true,
+} as const;
 export type FullBooking = Prisma.BookingGetPayload<{
   include: typeof bookingInclude;
 }>;

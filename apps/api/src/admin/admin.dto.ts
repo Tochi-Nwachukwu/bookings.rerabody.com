@@ -1,6 +1,9 @@
+import { BookingMode, RequestStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  IsArray,
+  IsEnum,
   IsBoolean,
   IsEmail,
   IsIn,
@@ -62,6 +65,66 @@ export class ServiceDto {
   @IsOptional()
   @IsInt()
   sortOrder?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(50)
+  category?: string | null;
+
+  @IsEnum(BookingMode)
+  bookingMode!: BookingMode;
+}
+
+export class AddOnDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  name!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  description?: string | null;
+
+  @IsInt()
+  @Min(0)
+  @Max(10_000_00)
+  priceCents!: number;
+
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  maxQuantity!: number;
+
+  @IsBoolean()
+  needsAddress!: boolean;
+
+  @IsBoolean()
+  allServices!: boolean;
+
+  /** Used when allServices is false. */
+  @IsArray()
+  @IsString({ each: true })
+  @ArrayMaxSize(200)
+  serviceIds!: string[];
+
+  @IsBoolean()
+  active!: boolean;
+
+  @IsOptional()
+  @IsInt()
+  sortOrder?: number;
+}
+
+export class RequestStatusDto {
+  @IsEnum(RequestStatus)
+  status!: RequestStatus;
+}
+
+export class ListRequestsQuery {
+  @IsOptional()
+  @IsIn(['open', 'all'])
+  view?: 'open' | 'all';
 }
 
 export class HoursWindowDto {
@@ -138,4 +201,15 @@ export class SettingsDto {
   )
   @IsEmail()
   adminNotifyEmail?: string | null;
+
+  @IsInt()
+  @Min(0)
+  @Max(1_000_00)
+  offHoursFeeCents!: number;
+
+  @Matches(TIME, { message: 'offHoursStart must be HH:mm' })
+  offHoursStart!: string;
+
+  @Matches(TIME, { message: 'offHoursEnd must be HH:mm' })
+  offHoursEnd!: string;
 }

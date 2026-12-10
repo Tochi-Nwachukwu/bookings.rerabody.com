@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -9,18 +10,25 @@ import {
   Post,
   Put,
   Query,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
+  AddOnDto,
   AdminCancelDto,
   BlockedTimeDto,
   HoursDto,
   ListBookingsQuery,
+  ListRequestsQuery,
+  RequestStatusDto,
   ServiceDto,
   SettingsDto,
 } from './admin.dto';
 import { AdminService } from './admin.service';
 import { AdminAuthService, AdminGuard, LoginDto } from './auth';
+import { MAX_UPLOAD_BYTES } from './photo';
 
 @Controller('admin/auth')
 export class AdminAuthController {
@@ -78,6 +86,61 @@ export class AdminController {
   @Patch('services/:id')
   updateService(@Param('id') id: string, @Body() dto: ServiceDto) {
     return this.admin.updateService(id, dto);
+  }
+
+  /** Multipart upload, field name "photo". */
+  @Put('services/:id/photo')
+  @UseInterceptors(
+    FileInterceptor('photo', {
+      limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
+    }),
+  )
+  uploadPhoto(
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ) {
+    if (!file) throw new BadRequestException('Choose a photo to upload.');
+    return this.admin.setServicePhoto(id, file.buffer);
+  }
+
+  @Delete('services/:id/photo')
+  removePhoto(@Param('id') id: string) {
+    return this.admin.removeServicePhoto(id);
+  }
+
+  @Get('add-ons')
+  addOns() {
+    return this.admin.listAddOns();
+  }
+
+  @Get('add-ons/:id')
+  addOn(@Param('id') id: string) {
+    return this.admin.getAddOn(id);
+  }
+
+  @Post('add-ons')
+  createAddOn(@Body() dto: AddOnDto) {
+    return this.admin.createAddOn(dto);
+  }
+
+  @Patch('add-ons/:id')
+  updateAddOn(@Param('id') id: string, @Body() dto: AddOnDto) {
+    return this.admin.updateAddOn(id, dto);
+  }
+
+  @Get('requests')
+  requests(@Query() q: ListRequestsQuery) {
+    return this.admin.listRequests(q.view);
+  }
+
+  @Get('requests/:id')
+  request(@Param('id') id: string) {
+    return this.admin.getRequest(id);
+  }
+
+  @Patch('requests/:id')
+  setRequestStatus(@Param('id') id: string, @Body() dto: RequestStatusDto) {
+    return this.admin.setRequestStatus(id, dto.status);
   }
 
   @Get('hours')

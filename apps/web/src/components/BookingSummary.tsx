@@ -10,6 +10,27 @@ export function BookingSummary({ booking }: { booking: CustomerBooking }) {
       <dd>{formatAppointment(booking.start)}</dd>
       <dt className="text-muted">Length</dt>
       <dd>{formatDuration(booking.service.durationMin)}</dd>
+      {booking.addOns.map((a) => (
+        <div key={a.name} className="contents">
+          <dt className="text-muted">Add-on</dt>
+          <dd>
+            {a.name}
+            {a.quantity > 1 && ` × ${a.quantity}`}, {formatPrice(a.amountCents)}
+          </dd>
+        </div>
+      ))}
+      {booking.offHoursFeeCents > 0 && (
+        <>
+          <dt className="text-muted">Early/late fee</dt>
+          <dd>{formatPrice(booking.offHoursFeeCents)}</dd>
+        </>
+      )}
+      {booking.serviceAddress && (
+        <>
+          <dt className="text-muted">Address</dt>
+          <dd>{booking.serviceAddress}</dd>
+        </>
+      )}
       <dt className="text-muted">Paid</dt>
       <dd>
         {formatPrice(booking.priceCents)}

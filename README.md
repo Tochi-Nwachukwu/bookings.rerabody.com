@@ -5,8 +5,12 @@ Online booking for Rera Beauty at **bookings.rerabody.com**.
 - `apps/web` — Next.js customer booking site (`/`) and owner dashboard (`/admin`)
 - `apps/api` — NestJS API: availability, bookings, Stripe, email, Google Calendar
 
-Business rules: one stylist, full payment upfront (USD, Stripe Checkout), full
-refund if cancelled 24h+ before the appointment, all times in America/New_York.
+Business rules: one makeup artist (Fade) in Heartland, TX, serving Dallas–Fort
+Worth. Full payment upfront (USD, Stripe Checkout) including any add-ons and the
+early/late fee; full refund if cancelled 48h+ before (set in Admin > Settings);
+all times in America/Chicago. Bridal services take a consultation request
+instead of an online booking. The main site, fadeerosbeauty.com, links its
+"Get in touch" and "Book now" buttons here.
 
 See [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) for the site map and booking flow,
 and [docs/DEPLOY.md](docs/DEPLOY.md) to put it live.

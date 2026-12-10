@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
-import { BookingStatus, Prisma } from '@prisma/client';
+import { BookingMode, BookingStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ServicesService } from '../services/services.service';
 import { SettingsService } from '../settings/settings.service';
@@ -102,7 +102,8 @@ export class AvailabilityService {
   /** Loads everything needed to compute slots for the given (consecutive) local dates. */
   private async load(serviceId: string, dates: string[], now: Date) {
     const [service, settings] = await Promise.all([
-      this.services.getActive(serviceId),
+      // Consultation-only services have no online times.
+      this.services.getActive(serviceId, BookingMode.BOOK),
       this.settings.get(),
     ]);
     const tz = settings.timezone;

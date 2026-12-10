@@ -1,4 +1,8 @@
-import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { BookingsService, isOverlapViolation } from './bookings.service';
 
 const NOW = new Date('2026-12-01T12:00:00Z');
@@ -10,7 +14,29 @@ const service = {
   bufferMin: 15,
   priceCents: 8500,
 };
-const settings = { timezone: 'America/New_York', holdMinutes: 15 };
+const settings = {
+  timezone: 'America/New_York',
+  holdMinutes: 15,
+  offHoursFeeCents: 3000,
+  offHoursStart: '07:00',
+  offHoursEnd: '19:00',
+};
+const addOns = [
+  {
+    id: 'gele',
+    name: 'Gele tying',
+    priceCents: 3000,
+    maxQuantity: 5,
+    needsAddress: false,
+  },
+  {
+    id: 'travel',
+    name: 'Travel',
+    priceCents: 10000,
+    maxQuantity: 1,
+    needsAddress: true,
+  },
+];
 const MANAGE = 'tok123';
 const dto = {
   serviceId: 'svc',
@@ -66,7 +92,10 @@ function make(
   };
   const svc = new BookingsService(
     prisma as never,
-    { getActive: jest.fn().mockResolvedValue(service) } as never,
+    {
+      getActive: jest.fn().mockResolvedValue(service),
+      availableAddOns: jest.fn().mockResolvedValue(addOns),
+    } as never,
     { get: jest.fn().mockResolvedValue(settings) } as never,
     availability as never,
     stripe as never,
@@ -155,6 +184,61 @@ describe('BookingsService.createHold', () => {
   });
 });
 
+describe('BookingsService.createHold add-ons and fees', () => {
+  it('charges and records chosen add-ons and the early fee', async () => {
+    const early = '2026-12-08T11:00:00.000Z'; // 6:00 AM Eastern
+    const { svc, tx } = make({ slots: [early] });
+    const res = await svc.createHold(
+      {
+        ...dto,
+        start: early,
+        addOns: [
+          { id: 'gele', quantity: 2 },
+          { id: 'travel', quantity: 1 },
+        ],
+        serviceAddress: ' 12 Elm St, Forney ',
+      },
+      NOW,
+    );
+    expect(res.totalCents).toBe(8500 + 6000 + 10000 + 3000);
+    expect(tx.booking.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        priceCents: 27500,
+        servicePriceCents: 8500,
+        offHoursFeeCents: 3000,
+        serviceAddress: '12 Elm St, Forney',
+        addOns: {
+          create: [
+            {
+              addOnId: 'gele',
+              name: 'Gele tying',
+              unitPriceCents: 3000,
+              quantity: 2,
+            },
+            {
+              addOnId: 'travel',
+              name: 'Travel',
+              unitPriceCents: 10000,
+              quantity: 1,
+            },
+          ],
+        },
+      }) as unknown,
+    });
+  });
+
+  it('needs an address for travel, and rejects unknown add-ons', async () => {
+    const { svc, tx } = make();
+    await expect(
+      svc.createHold({ ...dto, addOns: [{ id: 'travel', quantity: 1 }] }, NOW),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      svc.createHold({ ...dto, addOns: [{ id: 'lashes', quantity: 1 }] }, NOW),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(tx.booking.create).not.toHaveBeenCalled();
+  });
+});
+
 describe('BookingsService.createHold with Stripe', () => {
   it('opens a checkout for the hold and returns its URL', async () => {
     const { svc, prisma, stripe } = make({ stripe: 'ok' });
@@ -162,9 +246,16 @@ describe('BookingsService.createHold with Stripe', () => {
     expect(stripe.createCheckout).toHaveBeenCalledWith({
       bookingId: 'b1',
       manageToken: expect.stringMatching(/^[\w-]{32}$/) as unknown,
-      serviceName: 'Silk Press',
-      when: 'Tuesday, December 8 at 9:00 AM (Atlanta time)',
-      amountCents: 8500,
+      when: 'Tuesday, December 8 at 9:00 AM (EST)',
+      lines: [
+        {
+          kind: 'service',
+          label: 'Silk Press',
+          unitCents: 8500,
+          quantity: 1,
+          amountCents: 8500,
+        },
+      ],
       email: 'ada@example.com',
       expiresAt: new Date('2026-12-01T12:30:00.000Z'),
     });

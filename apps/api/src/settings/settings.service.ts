@@ -1,6 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { Settings } from '@prisma/client';
+import type { OffHoursRule } from '../pricing/pricing';
 import { PrismaService } from '../prisma/prisma.service';
+
+export function offHoursRule(s: Settings): OffHoursRule {
+  return {
+    feeCents: s.offHoursFeeCents,
+    start: s.offHoursStart,
+    end: s.offHoursEnd,
+  };
+}
 
 @Injectable()
 export class SettingsService {

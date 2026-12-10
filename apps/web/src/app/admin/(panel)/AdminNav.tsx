@@ -5,7 +5,9 @@ import { usePathname } from "next/navigation";
 
 const LINKS = [
   { href: "/admin", label: "Bookings", match: (p: string) => p === "/admin" || p.startsWith("/admin/bookings") },
+  { href: "/admin/requests", label: "Requests", match: (p: string) => p.startsWith("/admin/requests") },
   { href: "/admin/services", label: "Services", match: (p: string) => p.startsWith("/admin/services") },
+  { href: "/admin/add-ons", label: "Add-ons", match: (p: string) => p.startsWith("/admin/add-ons") },
   { href: "/admin/hours", label: "Hours & time off", match: (p: string) => p.startsWith("/admin/hours") },
   { href: "/admin/settings", label: "Settings", match: (p: string) => p.startsWith("/admin/settings") },
 ];

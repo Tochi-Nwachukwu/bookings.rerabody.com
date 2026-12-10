@@ -1,14 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
 import Stripe from 'stripe';
 import { isRealValue, webUrl } from '../config/env';
+import type { LineItem } from '../pricing/pricing';
 
 export interface CheckoutInput {
   bookingId: string;
   manageToken: string;
-  serviceName: string;
-  /** e.g. "Tuesday, December 8 at 9:00 AM (Atlanta time)" */
+  /** e.g. "Tuesday, December 8 at 9:00 AM (CST)" */
   when: string;
-  amountCents: number;
+  /** Service first, then add-ons and fees. */
+  lines: LineItem[];
   email: string;
   expiresAt: Date;
 }
@@ -45,16 +46,17 @@ export class StripeService {
       mode: 'payment',
       customer_email: input.email,
       client_reference_id: input.bookingId,
-      line_items: [
-        {
-          quantity: 1,
-          price_data: {
-            currency: (process.env.CURRENCY ?? 'usd').toLowerCase(),
-            unit_amount: input.amountCents,
-            product_data: { name: input.serviceName, description: input.when },
-          },
+      line_items: input.lines.map((l) => ({
+        quantity: l.quantity,
+        price_data: {
+          currency: (process.env.CURRENCY ?? 'usd').toLowerCase(),
+          unit_amount: l.unitCents,
+          product_data:
+            l.kind === 'service'
+              ? { name: l.label, description: input.when }
+              : { name: l.label },
         },
-      ],
+      })),
       metadata: { bookingId: input.bookingId },
       payment_intent_data: { metadata: { bookingId: input.bookingId } },
       expires_at: Math.floor(input.expiresAt.getTime() / 1000),

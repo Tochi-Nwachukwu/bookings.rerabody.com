@@ -11,6 +11,10 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  experimental: {
+    // Service photos from a phone can be several MB; the API resizes them.
+    serverActions: { bodySizeLimit: "16mb" },
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

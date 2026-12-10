@@ -4,7 +4,14 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { API_URL, ApiError } from "@/lib/api";
-import { ADMIN_COOKIE, adminApi, AdminBooking, HoursWindow } from "@/lib/admin-api";
+import {
+  ADMIN_COOKIE,
+  adminApi,
+  AdminBooking,
+  AdminService,
+  HoursWindow,
+  RequestStatus,
+} from "@/lib/admin-api";
 
 export interface ActionState {
   error?: string;
@@ -107,13 +114,16 @@ export async function saveService(
     priceCents: Number.isFinite(price) ? Math.round(price * 100) : -1,
     active: form.get("active") === "on",
     sortOrder: int(form, "sortOrder") || 0,
+    category: str(form, "category") || null,
+    bookingMode: str(form, "bookingMode") === "CONSULT" ? "CONSULT" : "BOOK",
   };
   if (!body.name) return { error: "Give the service a name." };
   if (!Number.isFinite(body.durationMin)) return { error: "Enter how long the service takes." };
   if (body.priceCents < 0) return { error: "Enter a price, like 85 or 85.50." };
 
+  let saved: AdminService | null = null;
   const result = await attempt(async () => {
-    await adminApi(id ? `/services/${id}` : "/services", {
+    saved = await adminApi<AdminService>(id ? `/services/${id}` : "/services", {
       method: id ? "PATCH" : "POST",
       body: JSON.stringify(body),
     });
@@ -121,7 +131,85 @@ export async function saveService(
     revalidatePath("/");
   });
   if (result.error) return result;
-  redirect("/admin/services");
+  // New services go straight to their edit page so a photo can be added.
+  redirect(id || !saved ? "/admin/services" : `/admin/services/${(saved as AdminService).id}?added=1`);
+}
+
+const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
+
+export async function uploadServicePhoto(
+  id: string,
+  _: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const file = form.get("photo");
+  if (!(file instanceof File) || file.size === 0) return { error: "Choose a photo first." };
+  if (file.size > MAX_PHOTO_BYTES) return { error: "That photo is over 15 MB. Choose a smaller one." };
+  const body = new FormData();
+  body.append("photo", file, file.name || "photo");
+  return attempt(async () => {
+    await adminApi(`/services/${id}/photo`, { method: "PUT", body });
+    revalidatePath(`/admin/services/${id}`);
+    revalidatePath("/admin/services");
+    revalidatePath("/");
+    return "Photo saved. Customers see it now.";
+  });
+}
+
+export async function removeServicePhoto(id: string): Promise<ActionState> {
+  return attempt(async () => {
+    await adminApi(`/services/${id}/photo`, { method: "DELETE" });
+    revalidatePath(`/admin/services/${id}`);
+    revalidatePath("/admin/services");
+    revalidatePath("/");
+    return "Photo removed.";
+  });
+}
+
+// ---- Add-ons ----
+
+export async function saveAddOn(
+  id: string | null,
+  _: ActionState,
+  form: FormData,
+): Promise<ActionState> {
+  const price = Number.parseFloat(str(form, "price"));
+  const allServices = str(form, "allServices") !== "some";
+  const body = {
+    name: str(form, "name"),
+    description: str(form, "description") || null,
+    priceCents: Number.isFinite(price) ? Math.round(price * 100) : -1,
+    maxQuantity: int(form, "maxQuantity") || 1,
+    needsAddress: form.get("needsAddress") === "on",
+    allServices,
+    serviceIds: allServices ? [] : form.getAll("serviceIds").map(String),
+    active: form.get("active") === "on",
+    sortOrder: int(form, "sortOrder") || 0,
+  };
+  if (!body.name) return { error: "Give the add-on a name." };
+  if (body.priceCents < 0) return { error: "Enter a price, like 30 or 30.50." };
+  if (!allServices && body.serviceIds.length === 0) {
+    return { error: "Tick at least one service, or offer it with every service." };
+  }
+  const result = await attempt(async () => {
+    await adminApi(id ? `/add-ons/${id}` : "/add-ons", {
+      method: id ? "PATCH" : "POST",
+      body: JSON.stringify(body),
+    });
+    revalidatePath("/admin/add-ons");
+  });
+  if (result.error) return result;
+  redirect("/admin/add-ons");
+}
+
+// ---- Consultation requests ----
+
+export async function setRequestStatus(id: string, status: RequestStatus): Promise<ActionState> {
+  return attempt(async () => {
+    await adminApi(`/requests/${id}`, { method: "PATCH", body: JSON.stringify({ status }) });
+    revalidatePath("/admin/requests", "layout");
+    return "Status updated.";
+  });
 }
 
 // ---- Hours and time off ----
@@ -185,6 +273,9 @@ export async function saveSettings(_: ActionState, form: FormData): Promise<Acti
     refundCutoffHours: int(form, "refundCutoffHours"),
     slotIntervalMin: int(form, "slotIntervalMin"),
     adminNotifyEmail: str(form, "adminNotifyEmail") || null,
+    offHoursFeeCents: Math.round((Number.parseFloat(str(form, "offHoursFee")) || 0) * 100),
+    offHoursStart: str(form, "offHoursStart"),
+    offHoursEnd: str(form, "offHoursEnd"),
   };
   return attempt(async () => {
     await adminApi("/settings", { method: "PUT", body: JSON.stringify(body) });

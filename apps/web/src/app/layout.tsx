@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: "Book an Appointment | Rera Beauty",
   description:
-    "Book and pay for your Rera Beauty appointment in Atlanta online. See open times and get instant confirmation.",
+    "Book makeup and gele with Rera Beauty in Heartland, TX and across Dallas–Fort Worth. See open times, pay online and get instant confirmation.",
   openGraph: { siteName: "Rera Beauty", type: "website" },
 };
 

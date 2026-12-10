@@ -14,14 +14,37 @@ const service = {
   bufferMin: 0,
   priceCents: 8500,
   active: true,
+  category: 'Makeup',
+  bookingMode: 'BOOK',
+  photoVersion: null,
 };
+const bridal = {
+  ...service,
+  id: 'bridal',
+  name: 'Bridal Makeup',
+  bookingMode: 'CONSULT',
+};
+const services = [service, bridal];
 
 // In-memory stand-in for Prisma, so these tests need no database.
 const prisma = {
   service: {
     findMany: jest.fn().mockResolvedValue([service]),
-    findFirst: jest.fn(({ where }: { where: { id: string } }) =>
-      Promise.resolve(where.id === 'svc' ? service : null),
+    findFirst: jest.fn(
+      ({ where }: { where: { id: string; bookingMode?: string } }) =>
+        Promise.resolve(
+          services.find(
+            (s) =>
+              s.id === where.id &&
+              (!where.bookingMode || s.bookingMode === where.bookingMode),
+          ) ?? null,
+        ),
+    ),
+  },
+  addOn: { findMany: jest.fn().mockResolvedValue([]) },
+  consultationRequest: {
+    create: jest.fn((args: { data: Record<string, unknown> }) =>
+      Promise.resolve({ id: 'r1', ...args.data }),
     ),
   },
   settings: {
@@ -33,6 +56,9 @@ const prisma = {
       refundCutoffHours: 24,
       maxAdvanceDays: 36500,
       slotIntervalMin: 60,
+      offHoursFeeCents: 3000,
+      offHoursStart: '07:00',
+      offHoursEnd: '19:00',
     }),
   },
   businessHours: {
@@ -85,7 +111,9 @@ describe('Public API (e2e)', () => {
 
   it('GET /services lists active services', async () => {
     const res = await request(app.getHttpServer()).get('/services').expect(200);
-    expect(res.body).toEqual([service]);
+    const shown: Record<string, unknown> = { ...service, photoPath: null };
+    delete shown.photoVersion;
+    expect(res.body).toEqual([shown]);
   });
 
   it('GET /services/:id returns 404 for unknown service', () =>
@@ -146,6 +174,68 @@ describe('Public API (e2e)', () => {
       .query({ serviceId: 'svc', month: '2030-13' })
       .expect(400));
 
+  it('GET /policy shows the cancellation window and early/late fee', async () => {
+    const res = await request(app.getHttpServer()).get('/policy').expect(200);
+    expect(res.body).toEqual({
+      timezone: 'America/New_York',
+      refundCutoffHours: 24,
+      holdMinutes: 30,
+      offHours: { feeCents: 3000, start: '07:00', end: '19:00' },
+    });
+  });
+
+  it('GET /bookings/quote adds the early fee for a 6 AM start', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/bookings/quote')
+      .query({ serviceId: 'svc', start: '2030-01-08T11:00:00.000Z' })
+      .expect(200);
+    expect(res.body).toMatchObject({ totalCents: 11500 });
+  });
+
+  it('consultation-only services have no online times', () =>
+    request(app.getHttpServer())
+      .get('/availability')
+      .query({ serviceId: 'bridal', date: '2030-01-08' })
+      .expect(404));
+
+  describe('POST /consultations', () => {
+    const valid = {
+      serviceId: 'bridal',
+      name: 'Ada Obi',
+      email: 'Ada@Example.com',
+      phone: '214-555-0100',
+      eventDate: '2030-06-14',
+      partySize: 4,
+    };
+
+    it('saves a request for a consultation service', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/consultations')
+        .send(valid)
+        .expect(201);
+      expect(res.body).toEqual({ id: 'r1', received: true });
+      expect(prisma.consultationRequest.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          serviceName: 'Bridal Makeup',
+          email: 'ada@example.com',
+          partySize: 4,
+        }) as unknown,
+      });
+    });
+
+    it('refuses services that are booked online', () =>
+      request(app.getHttpServer())
+        .post('/consultations')
+        .send({ ...valid, serviceId: 'svc' })
+        .expect(404));
+
+    it('requires a phone number', () =>
+      request(app.getHttpServer())
+        .post('/consultations')
+        .send({ ...valid, phone: '' })
+        .expect(400));
+  });
+
   describe('POST /bookings', () => {
     const valid = {
       serviceId: 'svc',
@@ -198,6 +288,9 @@ describe('Public API (e2e)', () => {
       stripePaymentIntentId: null,
       service: { name: 'Silk Press', durationMin: 60 },
       customer: { name: 'Ada Obi' },
+      addOns: [],
+      offHoursFeeCents: 0,
+      serviceAddress: null,
     });
 
     it('returns 404 for an unknown link', async () => {

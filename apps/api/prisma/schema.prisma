@@ -15,21 +15,102 @@ enum BookingStatus {
   COMPLETED
 }
 
+enum BookingMode {
+  BOOK    // customer picks a time and pays online
+  CONSULT // customer sends a consultation request (e.g. bridal)
+}
+
+enum RequestStatus {
+  NEW
+  CONTACTED
+  BOOKED
+  CLOSED
+}
+
 model Service {
   id          String    @id @default(cuid())
   name        String
   description String?
   durationMin Int
   bufferMin   Int       @default(0)
+  /// For CONSULT services this is the "from" price.
   priceCents  Int
+  category    String?
+  bookingMode BookingMode @default(BOOK)
   active      Boolean   @default(true)
   sortOrder   Int       @default(0)
+  /// Bumped on each photo upload; null = no photo. Used to cache-bust the photo URL.
+  photoVersion Int?
+  photo       ServicePhoto?
+  addOns      AddOn[]
   bookings    Booking[]
+  consultationRequests ConsultationRequest[]
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 }
 
-/// Weekly opening hours, in salon local time (America/New_York). 0 = Sunday.
+/// Resized service photo (WebP), kept apart so service queries stay small.
+model ServicePhoto {
+  service     Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  serviceId   String   @id
+  data        Bytes
+  contentType String
+  updatedAt   DateTime @updatedAt
+}
+
+/// Optional extra chosen at checkout, e.g. gele tying or travel.
+model AddOn {
+  id           String    @id @default(cuid())
+  name         String
+  description  String?
+  priceCents   Int
+  /// 1 = a simple yes/no; more lets the customer choose a quantity.
+  maxQuantity  Int       @default(1)
+  /// Asks the customer for the address where the service happens.
+  needsAddress Boolean   @default(false)
+  /// Offered with every bookable service; otherwise only with `services`.
+  allServices  Boolean   @default(true)
+  services     Service[]
+  active       Boolean   @default(true)
+  sortOrder    Int       @default(0)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+/// Add-on as sold: name and price are copied so later edits don't change past bookings.
+model BookingAddOn {
+  id             String  @id @default(cuid())
+  booking        Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  bookingId      String
+  addOnId        String?
+  name           String
+  unitPriceCents Int
+  quantity       Int
+
+  @@index([bookingId])
+}
+
+model ConsultationRequest {
+  id          String        @id @default(cuid())
+  service     Service?      @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  serviceId   String?
+  serviceName String
+  name        String
+  email       String
+  phone       String
+  eventDate   String?       // "YYYY-MM-DD", as entered
+  location    String?
+  partySize   Int?
+  message     String?
+  status      RequestStatus @default(NEW)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+/// Weekly opening hours, in studio local time (Settings.timezone). 0 = Sunday.
 model BusinessHours {
   id        String @id @default(cuid())
   weekday   Int
@@ -67,7 +148,13 @@ model Booking {
   end                   DateTime      // includes buffer, used for overlap checks
   status                BookingStatus @default(PENDING)
   holdExpiresAt         DateTime?
+  /// Total charged: service + add-ons + early/late fee. Refunds are based on this.
   priceCents            Int
+  servicePriceCents     Int           @default(0)
+  offHoursFeeCents      Int           @default(0)
+  addOns                BookingAddOn[]
+  /// Where the service happens, when a travel add-on was chosen.
+  serviceAddress        String?
   stripeSessionId       String?       @unique
   stripePaymentIntentId String?
   refundedCents         Int           @default(0)
@@ -101,11 +188,15 @@ model Integration {
 /// Single-row settings table.
 model Settings {
   id                  Int    @id @default(1)
-  timezone            String @default("America/New_York")
+  timezone            String @default("America/Chicago")
   minNoticeHours      Int    @default(2)
   maxAdvanceDays      Int    @default(60)
   holdMinutes         Int    @default(30) // Stripe Checkout needs at least 30
   refundCutoffHours   Int    @default(24)
   slotIntervalMin     Int    @default(15)
   adminNotifyEmail    String?
+  /// Early/late fee per started hour outside offHoursStart–offHoursEnd. 0 = off.
+  offHoursFeeCents    Int    @default(3000)
+  offHoursStart       String @default("07:00")
+  offHoursEnd         String @default("19:00")
 }

@@ -120,6 +120,8 @@ const booking = {
   notes: null,
   service: { name: 'Silk Press', durationMin: 120 },
   customer: { name: 'Ada Obi', email: 'ada@example.com', phone: null },
+  addOns: [],
+  serviceAddress: null,
 } as unknown as FullBooking;
 
 const from = new Date('2030-01-08T00:00:00Z');

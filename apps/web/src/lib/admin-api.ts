@@ -1,7 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { API_URL, ApiError, BookingStatus } from "./api";
+import { API_URL, ApiError, BookingMode, BookingStatus } from "./api";
 
 export const ADMIN_COOKIE = "rera_admin";
 
@@ -19,6 +19,10 @@ export interface AdminBooking {
   googleEventId: string | null;
   service: { id: string; name: string; durationMin: number };
   customer: { name: string; email: string; phone: string | null };
+  addOns: { id: string; name: string; unitPriceCents: number; quantity: number }[];
+  servicePriceCents: number;
+  offHoursFeeCents: number;
+  serviceAddress: string | null;
 }
 
 export interface AdminBookingDetail extends AdminBooking {
@@ -35,6 +39,43 @@ export interface AdminService {
   priceCents: number;
   active: boolean;
   sortOrder: number;
+  category: string | null;
+  bookingMode: BookingMode;
+  photoVersion: number | null;
+}
+
+/** API path of an admin service photo, or null. */
+export function adminPhotoPath(s: Pick<AdminService, "id" | "photoVersion">): string | null {
+  return s.photoVersion === null ? null : `/services/${s.id}/photo?v=${s.photoVersion}`;
+}
+
+export interface AdminAddOn {
+  id: string;
+  name: string;
+  description: string | null;
+  priceCents: number;
+  maxQuantity: number;
+  needsAddress: boolean;
+  allServices: boolean;
+  services: { id: string; name: string }[];
+  active: boolean;
+  sortOrder: number;
+}
+
+export type RequestStatus = "NEW" | "CONTACTED" | "BOOKED" | "CLOSED";
+
+export interface ConsultationRequest {
+  id: string;
+  serviceName: string;
+  name: string;
+  email: string;
+  phone: string;
+  eventDate: string | null;
+  location: string | null;
+  partySize: number | null;
+  message: string | null;
+  status: RequestStatus;
+  createdAt: string;
 }
 
 export interface HoursWindow {
@@ -58,6 +99,9 @@ export interface AdminSettings {
   refundCutoffHours: number;
   slotIntervalMin: number;
   adminNotifyEmail: string | null;
+  offHoursFeeCents: number;
+  offHoursStart: string;
+  offHoursEnd: string;
 }
 
 export interface GoogleStatus {
@@ -70,11 +114,13 @@ export interface GoogleStatus {
 export async function adminApi<T>(path: string, init?: RequestInit): Promise<T> {
   const token = (await cookies()).get(ADMIN_COOKIE)?.value;
   if (!token) redirect("/admin/login");
+  // FormData bodies (photo uploads) set their own multipart Content-Type.
+  const json = !(init?.body instanceof FormData);
   const res = await fetch(`${API_URL}/admin${path}`, {
     cache: "no-store",
     ...init,
     headers: {
-      "Content-Type": "application/json",
+      ...(json ? { "Content-Type": "application/json" } : {}),
       Authorization: `Bearer ${token}`,
       ...init?.headers,
     },

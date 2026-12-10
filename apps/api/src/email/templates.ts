@@ -58,7 +58,7 @@ function render(subject: string, body: Body): Rendered {
 <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e6dae1;border-radius:8px;padding:28px">
 <p style="margin:0 0 24px;font-family:Georgia,'Palatino Linotype',serif;font-size:22px">Rera Beauty</p>
 ${body.paragraphs.map(para).join('')}${table}${(body.after ?? []).map(para).join('')}${button}
-<p style="margin:24px 0 0;font-size:13px;color:#6f5f69">All times are Atlanta time (Eastern). <a href="${webUrl()}/policies" style="color:#6f5f69">Cancellation policy</a></p>
+<p style="margin:24px 0 0;font-size:13px;color:#6f5f69">All times are Central time (Dallas–Fort Worth). <a href="${webUrl()}/policies" style="color:#6f5f69">Cancellation policy</a></p>
 </div></body></html>`;
 
   const text = [
@@ -73,11 +73,25 @@ ${body.paragraphs.map(para).join('')}${table}${(body.after ?? []).map(para).join
   return { subject, html, text };
 }
 
+/** Add-ons and fees, e.g. "Gele tying × 2: $60". */
+export function extras(b: FullBooking): [string, string][] {
+  const rows: [string, string][] = b.addOns.map((a) => [
+    'Add-on',
+    `${a.name}${a.quantity > 1 ? ` × ${a.quantity}` : ''}: ${money(a.unitPriceCents * a.quantity)}`,
+  ]);
+  if (b.offHoursFeeCents > 0) {
+    rows.push(['Early/late fee', money(b.offHoursFeeCents)]);
+  }
+  if (b.serviceAddress) rows.push(['Address', b.serviceAddress]);
+  return rows;
+}
+
 function details(b: FullBooking, tz: string): [string, string][] {
   return [
     ['Service', b.service.name],
     ['When', describeWhen(b.start, tz)],
     ['Length', duration(b.service.durationMin)],
+    ...extras(b),
     ['Paid', money(b.priceCents)],
   ];
 }
@@ -119,6 +133,7 @@ export function cancellation(
     refundedCents: number;
     refundFailed: boolean;
   },
+  cutoffHours: number,
 ): Rendered {
   const when = describeWhen(b.start, tz);
   const what =
@@ -129,7 +144,7 @@ export function cancellation(
     ? "Your refund couldn't be sent automatically. We'll process it by hand and email you when it's done."
     : info.refundedCents > 0
       ? `${money(info.refundedCents)} has been refunded to your card. It can take 5 to 10 business days to appear.`
-      : 'This cancellation was inside the 24-hour window, so it is not refunded.';
+      : `This cancellation was less than ${cutoffHours} hours before the appointment, so it is not refunded.`;
   return render(`Cancelled: ${b.service.name}, ${when}`, {
     paragraphs: [`Hi ${firstName(b)},`, what, refund],
     button: { label: 'Book another time', href: webUrl() },
@@ -166,6 +181,7 @@ export function ownerNotice(
     ['Email', b.customer.email],
   ];
   if (b.customer.phone) rows.push(['Phone', b.customer.phone]);
+  rows.push(...extras(b), ['Paid', money(b.priceCents)]);
   if (b.notes) rows.push(['Notes', b.notes]);
 
   const after: string[] = [];
@@ -189,6 +205,69 @@ export function ownerNotice(
     button: {
       label: 'Open in dashboard',
       href: `${webUrl()}/admin/bookings/${b.id}`,
+    },
+  });
+}
+
+export interface ConsultationInfo {
+  id: string;
+  serviceName: string;
+  name: string;
+  email: string;
+  phone: string;
+  eventDate: string | null;
+  location: string | null;
+  partySize: number | null;
+  message: string | null;
+}
+
+function formatEventDate(date: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(y, m - 1, d)));
+}
+
+function consultationRows(r: ConsultationInfo): [string, string][] {
+  const rows: [string, string][] = [['Service', r.serviceName]];
+  if (r.eventDate) rows.push(['Event date', formatEventDate(r.eventDate)]);
+  if (r.location) rows.push(['Location', r.location]);
+  if (r.partySize) rows.push(['People', String(r.partySize)]);
+  return rows;
+}
+
+/** Acknowledgement to the customer. */
+export function consultationReceived(r: ConsultationInfo): Rendered {
+  return render(`We got your ${r.serviceName} request`, {
+    paragraphs: [
+      `Hi ${r.name.split(' ')[0]}, thank you for reaching out to Rera Beauty.`,
+      `Fade will contact you within 2 business days to talk through your look, timing and a custom quote.`,
+    ],
+    details: consultationRows(r),
+    after: r.message ? [`Your message: ${r.message}`] : [],
+  });
+}
+
+/** New request notice to the owner. */
+export function consultationOwner(r: ConsultationInfo): Rendered {
+  const subject = `New consultation request: ${r.serviceName}, ${r.name}`;
+  const rows: [string, string][] = [
+    ['Name', r.name],
+    ['Email', r.email],
+    ['Phone', r.phone],
+    ...consultationRows(r),
+  ];
+  return render(subject, {
+    paragraphs: [subject],
+    details: rows,
+    after: r.message ? [`Message: ${r.message}`] : [],
+    button: {
+      label: 'Open in dashboard',
+      href: `${webUrl()}/admin/requests/${r.id}`,
     },
   });
 }
