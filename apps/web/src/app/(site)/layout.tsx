@@ -15,7 +15,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
             height={LOGO.height}
             priority
             unoptimized
-            className="h-10 w-auto"
+            className="h-14 w-auto sm:h-16"
           />
         </Link>
       </header>

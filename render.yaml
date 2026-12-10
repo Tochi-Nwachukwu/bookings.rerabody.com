@@ -1,0 +1,82 @@
+# Render Blueprint: creates the booking website and the API in one step.
+# Render dashboard → New → Blueprint → pick this repository.
+# Variables marked `sync: false` are asked for once when the Blueprint is created.
+# Full walkthrough: docs/DEPLOY.md
+
+services:
+  # ---- API (NestJS) ----
+  - type: web
+    name: rera-bookings-api
+    runtime: node
+    plan: starter # never sleeps, so reminder emails keep running
+    region: ohio # same area as Neon's US East (Ohio)
+    branch: main
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm --filter api exec prisma generate && pnpm --filter api build
+    startCommand: pnpm --filter api start:migrate
+    healthCheckPath: /health
+    buildFilter:
+      paths:
+        - apps/api/**
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: COREPACK_ENABLE_DOWNLOAD_PROMPT
+        value: "0"
+      - key: NODE_ENV
+        value: production
+      - key: CURRENCY
+        value: usd
+      - key: WEB_URL
+        value: https://bookings.rerabody.com
+      - key: EMAIL_FROM
+        value: Rera Beauty <bookings@rerabody.com>
+      - key: GOOGLE_REDIRECT_URI
+        value: https://api.bookings.rerabody.com/admin/google/callback
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL # Neon connection string
+        sync: false
+      - key: ENCRYPTION_KEY # openssl rand -hex 32
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: ADMIN_NOTIFY_EMAIL
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+
+  # ---- Booking website (Next.js) ----
+  - type: web
+    name: rera-bookings-web
+    runtime: node
+    plan: starter
+    region: ohio
+    branch: main
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm --filter web build
+    startCommand: pnpm --filter web start
+    healthCheckPath: /
+    buildFilter:
+      paths:
+        - apps/web/**
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: COREPACK_ENABLE_DOWNLOAD_PROMPT
+        value: "0"
+      # Read at build time: change these, then redeploy the website.
+      - key: NEXT_PUBLIC_API_URL
+        value: https://api.bookings.rerabody.com
+      - key: NEXT_PUBLIC_SITE_URL
+        value: https://bookings.rerabody.com
